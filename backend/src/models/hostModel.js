@@ -285,3 +285,182 @@ async function replacePropertyAmenities(connection, propertyId, amenities) {
         );
     }
 }
+
+export async function refreshCompletedBookings() {
+    await pool.execute(`
+        UPDATE bookings
+        SET status = 'completed'
+        WHERE status = 'confirmed'
+          AND check_out <= CURRENT_DATE()
+    `);
+}
+
+export async function getHostBookings(hostId, filters = {}) {
+    await refreshCompletedBookings();
+
+    const conditions = ["p.host_id = ?"];
+    const params = [hostId];
+
+    if (filters.propertyId) {
+        conditions.push("b.property_id = ?");
+        params.push(filters.propertyId);
+    }
+
+    if (filters.status) {
+        conditions.push("b.status = ?");
+        params.push(filters.status);
+    }
+
+    const [rows] = await pool.execute(
+        `
+        SELECT
+            b.id,
+            COALESCE(b.booking_reference, CONCAT('SH-', b.id)) AS booking_reference,
+            b.property_id,
+            b.guest_id,
+            DATE_FORMAT(b.check_in, '%Y-%m-%d') AS check_in,
+            DATE_FORMAT(b.check_out, '%Y-%m-%d') AS check_out,
+            b.guests,
+            b.nightly_price,
+            b.subtotal,
+            b.service_fee,
+            b.total_amount,
+            b.status,
+            b.created_at,
+            b.updated_at,
+            p.title AS property_title,
+            p.city,
+            p.country,
+            u.full_name AS guest_name,
+            u.email AS guest_email,
+            (SELECT pi.image_url FROM property_images pi
+             WHERE pi.property_id = p.id
+             ORDER BY pi.is_cover DESC, pi.display_order ASC, pi.id ASC
+             LIMIT 1) AS property_image
+        FROM bookings b
+        JOIN properties p ON p.id = b.property_id
+        JOIN users u ON u.id = b.guest_id
+        WHERE ${conditions.join(" AND ")}
+        ORDER BY b.created_at DESC, b.id DESC
+        `,
+        params
+    );
+
+    return rows;
+}
+
+export async function setHostBookingStatus(hostId, bookingId, nextStatus) {
+    const connection = await pool.getConnection();
+
+    try {
+        await connection.beginTransaction();
+
+        const [rows] = await connection.execute(
+            `
+            SELECT b.id, b.status, p.host_id
+            FROM bookings b
+            JOIN properties p ON p.id = b.property_id
+            WHERE b.id = ?
+            FOR UPDATE
+            `,
+            [bookingId]
+        );
+
+        const booking = rows[0];
+        if (!booking) {
+            await connection.rollback();
+            return { error: "not_found" };
+        }
+        if (Number(booking.host_id) !== Number(hostId)) {
+            await connection.rollback();
+            return { error: "forbidden" };
+        }
+
+        const allowed = {
+            pending: ["confirmed", "rejected", "cancelled"],
+            confirmed: ["cancelled", "completed"],
+            rejected: [],
+            cancelled: [],
+            completed: []
+        };
+
+        if (!allowed[booking.status]?.includes(nextStatus)) {
+            await connection.rollback();
+            return { error: "invalid_transition", currentStatus: booking.status };
+        }
+
+        await connection.execute(
+            `UPDATE bookings SET status = ? WHERE id = ?`,
+            [nextStatus, bookingId]
+        );
+
+        await connection.commit();
+        return { success: true, status: nextStatus };
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+export async function getHostEarnings(hostId) {
+    await refreshCompletedBookings();
+
+    const [[totals]] = await pool.execute(
+        `
+        SELECT
+            COALESCE(SUM(CASE WHEN b.status IN ('confirmed','completed') THEN b.total_amount ELSE 0 END), 0) AS total_booking_revenue,
+            COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN b.total_amount ELSE 0 END), 0) AS confirmed_revenue,
+            COALESCE(SUM(CASE WHEN b.status = 'completed' THEN b.total_amount ELSE 0 END), 0) AS completed_revenue,
+            SUM(CASE WHEN b.status IN ('pending','confirmed') AND b.check_in >= CURRENT_DATE() THEN 1 ELSE 0 END) AS upcoming_reservations,
+            SUM(CASE WHEN b.status = 'completed' THEN 1 ELSE 0 END) AS completed_stays
+        FROM bookings b
+        JOIN properties p ON p.id = b.property_id
+        WHERE p.host_id = ?
+        `,
+        [hostId]
+    );
+
+    const [monthly] = await pool.execute(
+        `
+        SELECT
+            DATE_FORMAT(b.check_in, '%Y-%m') AS month,
+            COALESCE(SUM(b.total_amount), 0) AS revenue,
+            COUNT(*) AS booking_count
+        FROM bookings b
+        JOIN properties p ON p.id = b.property_id
+        WHERE p.host_id = ?
+          AND b.status IN ('confirmed','completed')
+        GROUP BY DATE_FORMAT(b.check_in, '%Y-%m')
+        ORDER BY month DESC
+        `,
+        [hostId]
+    );
+
+    const [history] = await pool.execute(
+        `
+        SELECT
+            b.id,
+            COALESCE(b.booking_reference, CONCAT('SH-', b.id)) AS booking_reference,
+            b.property_id,
+            p.title AS property_title,
+            DATE_FORMAT(b.check_in, '%Y-%m-%d') AS check_in,
+            DATE_FORMAT(b.check_out, '%Y-%m-%d') AS check_out,
+            b.status,
+            b.total_amount,
+            b.created_at
+        FROM bookings b
+        JOIN properties p ON p.id = b.property_id
+        WHERE p.host_id = ?
+        ORDER BY b.created_at DESC, b.id DESC
+        `,
+        [hostId]
+    );
+
+    return {
+        ...totals,
+        monthly,
+        history
+    };
+}

@@ -8,7 +8,10 @@ import {
     createProperty,
     updateProperty,
     publishProperty,
-    unpublishProperty
+    unpublishProperty,
+    listHostBookings,
+    updateHostBookingStatus,
+    getHostBookingEarnings
 } from "../controllers/hostController.js";
 
 const router = Router();
@@ -51,5 +54,16 @@ router.patch(
     verifyCsrf,
     unpublishProperty
 );
+
+router.get("/bookings", listHostBookings);
+
+router.patch(
+    "/bookings/:bookingId/status",
+    verifyOrigin,
+    verifyCsrf,
+    updateHostBookingStatus
+);
+
+router.get("/earnings", getHostBookingEarnings);
 
 export default router;

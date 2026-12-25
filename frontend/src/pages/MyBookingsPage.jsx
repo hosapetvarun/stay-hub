@@ -25,7 +25,8 @@ import {
 
 import {
     formatCurrency,
-    getTodayString
+    getTodayString,
+    formatDateOnly
 } from "../utils/bookingUtils";
 
 import "../styles/myBookings.css";
@@ -36,7 +37,7 @@ import "../styles/myBookings.css";
 ============================================ */
 
 function getBookingCategory(booking) {
-    if (booking.status === "cancelled") {
+    if (["cancelled", "rejected"].includes(booking.status)) {
         return "cancelled";
     }
 
@@ -58,33 +59,7 @@ function getBookingCategory(booking) {
 ============================================ */
 
 function formatBookingDate(value) {
-    if (!value) {
-        return "Not available";
-    }
-
-    const [year, month, day] = String(value)
-        .slice(0, 10)
-        .split("-")
-        .map(Number);
-
-    const date = new Date(
-        year,
-        month - 1,
-        day
-    );
-
-    if (Number.isNaN(date.getTime())) {
-        return "Invalid date";
-    }
-
-    return date.toLocaleDateString(
-        "en-IN",
-        {
-            day: "numeric",
-            month: "short",
-            year: "numeric"
-        }
-    );
+    return formatDateOnly(value);
 }
 
 /* ============================================
@@ -95,6 +70,7 @@ function BookingStatus({ status }) {
     const labels = {
         pending: "Pending",
         confirmed: "Confirmed",
+        rejected: "Rejected",
         cancelled: "Cancelled",
         completed: "Completed"
     };
@@ -123,7 +99,7 @@ function BookingItem({
         ["pending", "confirmed"].includes(
             booking.status
         ) &&
-        booking.check_in > getTodayString();
+        booking.check_out > getTodayString();
 
     const isCancelling =
         cancellingId === booking.id;
@@ -135,7 +111,7 @@ function BookingItem({
 
                 <div>
                     <span className="mb-booking-number">
-                        BOOKING #{booking.id}
+                        BOOKING {booking.booking_reference ? `#${booking.booking_reference}` : `#${booking.id}`}
                     </span>
 
                     <h3>

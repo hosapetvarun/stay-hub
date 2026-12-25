@@ -70,3 +70,25 @@ export async function unpublishHostProperty(propertyId) {
     );
     return response.data;
 }
+
+export async function fetchHostBookings(filters = {}) {
+    const params = {};
+    if (filters.propertyId) params.propertyId = filters.propertyId;
+    if (filters.status) params.status = filters.status;
+    const response = await api.get("/host/bookings", { params });
+    return response.data.data.bookings;
+}
+
+export async function updateHostBookingStatus(bookingId, status) {
+    const response = await csrfRequest(
+        "patch",
+        `/host/bookings/${encodeURIComponent(bookingId)}/status`,
+        { status }
+    );
+    return response.data.data.booking;
+}
+
+export async function fetchHostEarnings() {
+    const response = await api.get("/host/earnings");
+    return response.data.data.earnings;
+}

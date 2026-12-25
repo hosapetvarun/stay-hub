@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /* ============================================
    STAY HUB
@@ -44,6 +47,27 @@ test(
     }
 );
 
+test("Guest and host booking models serialize DATE columns consistently", () => {
+    const testDir = path.dirname(fileURLToPath(import.meta.url));
+    const backendRoot = path.resolve(testDir, "..");
+    const bookingModel = fs.readFileSync(
+        path.join(backendRoot, "src/models/bookingModel.js"),
+        "utf8"
+    );
+    const hostModel = fs.readFileSync(
+        path.join(backendRoot, "src/models/hostModel.js"),
+        "utf8"
+    );
+
+    const guestDateFormats =
+        bookingModel.match(/DATE_FORMAT\s*\(\s*b\.check_(?:in|out)/g) || [];
+    const hostDateFormats =
+        hostModel.match(/DATE_FORMAT\s*\(\s*b\.check_(?:in|out)/g) || [];
+
+    assert.equal(guestDateFormats.length, 4);
+    assert.equal(hostDateFormats.length >= 4, true);
+});
+
 /* ============================================
    TEST 3: BOOKING CREATION PROTECTED
 ============================================ */
@@ -75,6 +99,28 @@ test(
             async () => {
                 const response = await fetch(
                     `${BASE_URL}/api/wishlists`
+                );
+
+                assert.equal(response.status, 401);
+
+                const result = await response.json();
+                assert.equal(result.success, false);
+            }
+        );
+
+        test(
+            "Unauthenticated booking cancellation is rejected",
+            async () => {
+                const response = await fetch(
+                    `${BASE_URL}/api/bookings/1/cancel`,
+                    {
+                        method: "PATCH",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Origin: "http://localhost:5173"
+                        },
+                        body: JSON.stringify({})
+                    }
                 );
 
                 assert.equal(response.status, 401);

@@ -300,7 +300,7 @@ export async function createBookingForUser(
 
         /* SAVE BOOKING */
 
-        const bookingId = await insertBooking(
+        const insertedBooking = await insertBooking(
             connection,
             {
                 propertyId: validPropertyId,
@@ -324,7 +324,8 @@ export async function createBookingForUser(
         transactionStarted = false;
 
         return {
-            id: bookingId,
+            id: insertedBooking.id,
+            bookingReference: insertedBooking.bookingReference,
             propertyId: validPropertyId,
             propertyTitle: property.title,
             checkIn,
@@ -449,14 +450,25 @@ export async function cancelUserBooking(
         );
     }
 
-    const cancelled = await cancelBooking(
+    const cancellationResult = await cancelBooking(
         validBookingId,
         validUserId
     );
 
-    if (!cancelled) {
+    if (cancellationResult === "not_found") {
+        throw new BookingError("Booking not found", 404);
+    }
+
+    if (cancellationResult === "not_eligible") {
         throw new BookingError(
-            "Booking cannot be cancelled or its status has changed",
+            "Cancelled and completed bookings cannot be cancelled",
+            409
+        );
+    }
+
+    if (cancellationResult === "check_out_started") {
+        throw new BookingError(
+            "This booking can no longer be cancelled because check-out has started",
             409
         );
     }

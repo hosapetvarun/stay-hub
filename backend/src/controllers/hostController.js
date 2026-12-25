@@ -5,7 +5,10 @@ import {
     getHostProperty,
     createHostProperty,
     updateHostProperty,
-    setHostPropertyStatus
+    setHostPropertyStatus,
+    getHostBookings,
+    setHostBookingStatus,
+    getHostEarnings
 } from "../models/hostModel.js";
 
 function parsePositiveId(value) {
@@ -332,6 +335,77 @@ export async function unpublishProperty(req, res, next) {
         return res.status(200).json({
             success: true,
             message: "Listing unpublished"
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function listHostBookings(req, res, next) {
+    try {
+        const propertyId = parsePositiveId(req.query.propertyId);
+        const status = ["pending", "confirmed", "rejected", "cancelled", "completed"]
+            .includes(req.query.status)
+            ? req.query.status
+            : "";
+
+        const bookings = await getHostBookings(req.user.id, {
+            propertyId,
+            status
+        });
+
+        return res.status(200).json({
+            success: true,
+            data: { bookings }
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function updateHostBookingStatus(req, res, next) {
+    try {
+        const bookingId = parsePositiveId(req.params.bookingId);
+        const nextStatus = cleanText(req.body?.status, 20).toLowerCase();
+
+        if (!bookingId) {
+            return res.status(400).json({ success: false, message: "A valid booking ID is required" });
+        }
+        if (!["confirmed", "rejected", "cancelled", "completed"].includes(nextStatus)) {
+            return res.status(400).json({ success: false, message: "Invalid booking status" });
+        }
+
+        const result = await setHostBookingStatus(req.user.id, bookingId, nextStatus);
+
+        if (result.error === "not_found") {
+            return res.status(404).json({ success: false, message: "Booking not found" });
+        }
+        if (result.error === "forbidden") {
+            return res.status(403).json({ success: false, message: "You do not own this booking" });
+        }
+        if (result.error === "invalid_transition") {
+            return res.status(409).json({
+                success: false,
+                message: `Booking status cannot change from ${result.currentStatus} to ${nextStatus}`
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Booking ${nextStatus}`,
+            data: { booking: { id: bookingId, status: nextStatus } }
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+export async function getHostBookingEarnings(req, res, next) {
+    try {
+        const earnings = await getHostEarnings(req.user.id);
+        return res.status(200).json({
+            success: true,
+            data: { earnings }
         });
     } catch (error) {
         next(error);

@@ -24,6 +24,39 @@ export function getTodayString() {
     return `${year}-${month}-${day}`;
 }
 
+export function formatDateOnly(value) {
+    if (typeof value !== "string") {
+        return "Not available";
+    }
+
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    if (!match) {
+        return "Not available";
+    }
+
+    const [, year, month, day] = match;
+    const date = new Date(
+        Number(year),
+        Number(month) - 1,
+        Number(day)
+    );
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.getFullYear() !== Number(year) ||
+        date.getMonth() !== Number(month) - 1 ||
+        date.getDate() !== Number(day)
+    ) {
+        return "Invalid date";
+    }
+
+    return date.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+    });
+}
+
 function parseCalendarDate(value) {
     if (
         typeof value !== "string" ||

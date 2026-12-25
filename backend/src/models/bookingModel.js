@@ -109,10 +109,13 @@ export async function insertBooking(
     serviceFee,
     totalAmount
   } = booking;
+  const bookingReference =
+    `SH-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 
   const [result] = await connection.execute(
     `
     INSERT INTO bookings (
+      booking_reference,
       property_id,
       guest_id,
       check_in,
@@ -124,9 +127,10 @@ export async function insertBooking(
       total_amount,
       status
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
     `,
     [
+      bookingReference,
       propertyId,
       guestId,
       checkIn,
@@ -139,7 +143,10 @@ export async function insertBooking(
     ]
   );
 
-  return result.insertId;
+  return {
+    id: result.insertId,
+    bookingReference
+  };
 }
 
 
@@ -150,15 +157,27 @@ export async function insertBooking(
 export async function getBookingsByGuest(
   guestId
 ) {
+  await pool.execute(`
+    UPDATE bookings
+    SET status = 'completed'
+    WHERE status = 'confirmed'
+      AND check_out <= CURRENT_DATE()
+  `);
+
   const [rows] = await pool.execute(
     `
     SELECT
       b.id,
+      COALESCE(b.booking_reference, CONCAT('SH-', LPAD(CAST(b.id AS CHAR), 10, '0'))) AS booking_reference,
       b.property_id,
 
       p.title AS property_title,
       p.city,
       p.country,
+      (SELECT pi.image_url FROM property_images pi
+       WHERE pi.property_id = p.id
+       ORDER BY pi.is_cover DESC, pi.display_order ASC, pi.id ASC
+       LIMIT 1) AS property_image,
 
       DATE_FORMAT(
         b.check_in,
@@ -204,16 +223,30 @@ export async function getBookingById(
   bookingId,
   guestId
 ) {
+  await pool.execute(`
+    UPDATE bookings
+    SET status = 'completed'
+    WHERE status = 'confirmed'
+      AND guest_id = ?
+      AND id = ?
+      AND check_out <= CURRENT_DATE()
+  `, [guestId, bookingId]);
+
   const [rows] = await pool.execute(
     `
     SELECT
       b.id,
+      COALESCE(b.booking_reference, CONCAT('SH-', LPAD(CAST(b.id AS CHAR), 10, '0'))) AS booking_reference,
       b.property_id,
       b.guest_id,
 
       p.title AS property_title,
       p.city,
       p.country,
+      (SELECT pi.image_url FROM property_images pi
+       WHERE pi.property_id = p.id
+       ORDER BY pi.is_cover DESC, pi.display_order ASC, pi.id ASC
+       LIMIT 1) AS property_image,
 
       DATE_FORMAT(
         b.check_in,
@@ -263,29 +296,69 @@ export async function getBookingById(
    can change to cancelled.
 
    Cancellation must happen before
-   the scheduled check-in date.
+   the scheduled check-out date.
 ============================================ */
 
 export async function cancelBooking(
   bookingId,
   guestId
 ) {
-  const [result] = await pool.execute(
-    `
-    UPDATE bookings
-    SET status = 'cancelled'
-    WHERE id = ?
-      AND guest_id = ?
-      AND status IN ('pending', 'confirmed')
-      AND check_in > CURRENT_DATE()
-    `,
-    [
-      bookingId,
-      guestId
-    ]
-  );
+  const connection = await pool.getConnection();
 
-  return result.affectedRows > 0;
+  try {
+    await connection.beginTransaction();
+
+    const [rows] = await connection.execute(
+      `
+      SELECT
+        id,
+        status,
+        DATE_FORMAT(check_out, '%Y-%m-%d') AS check_out,
+        DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS today
+      FROM bookings
+      WHERE id = ?
+        AND guest_id = ?
+      FOR UPDATE
+      `,
+      [bookingId, guestId]
+    );
+
+    const booking = rows[0];
+
+    if (!booking) {
+      await connection.rollback();
+      return "not_found";
+    }
+
+    if (!["pending", "confirmed"].includes(booking.status)) {
+      await connection.rollback();
+      return "not_eligible";
+    }
+
+    if (String(booking.check_out).slice(0, 10) <= String(booking.today).slice(0, 10)) {
+      await connection.rollback();
+      return "check_out_started";
+    }
+
+    await connection.execute(
+      `
+      UPDATE bookings
+      SET status = 'cancelled'
+      WHERE id = ?
+        AND guest_id = ?
+        AND status IN ('pending', 'confirmed')
+      `,
+      [bookingId, guestId]
+    );
+
+    await connection.commit();
+    return "cancelled";
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 
