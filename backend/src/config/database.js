@@ -1,6 +1,4 @@
 import fs from "node:fs";
-import path from "node:path";
-
 import mysql from "mysql2/promise";
 
 const requiredVariables = [
@@ -11,6 +9,7 @@ const requiredVariables = [
     "DB_SSL_CA_PATH"
 ];
 
+// Validate required environment variables
 for (const variable of requiredVariables) {
     if (!process.env[variable]) {
         throw new Error(
@@ -19,22 +18,52 @@ for (const variable of requiredVariables) {
     }
 }
 
-const caPath = path.resolve(
-    process.cwd(),
-    process.env.DB_SSL_CA_PATH
+// SSL certificate diagnostics
+const caPath = process.env.DB_SSL_CA_PATH;
+
+console.log("\n========== STAY HUB SSL DIAGNOSTICS ==========");
+console.log("Environment:", process.env.NODE_ENV);
+console.log("Working directory:", process.cwd());
+console.log("Configured CA path:", caPath);
+
+console.log(
+    "Secret directory exists:",
+    fs.existsSync("/etc/secrets")
 );
 
+if (fs.existsSync("/etc/secrets")) {
+    console.log(
+        "Secret directory contents:",
+        fs.readdirSync("/etc/secrets")
+    );
+}
+
+console.log(
+    "CA certificate exists:",
+    fs.existsSync(caPath)
+);
+
+console.log("==============================================\n");
+
+// Verify certificate exists
 if (!fs.existsSync(caPath)) {
     throw new Error(
         `MySQL CA certificate not found: ${caPath}`
     );
 }
 
-const caCertificate = fs.readFileSync(
-    caPath,
-    "utf8"
-);
+// Read certificate
+const caCertificate = fs.readFileSync(caPath, "utf8");
 
+if (!caCertificate.includes("-----BEGIN CERTIFICATE-----")) {
+    throw new Error(
+        "Invalid MySQL CA certificate format."
+    );
+}
+
+console.log("MySQL CA certificate loaded successfully.");
+
+// Create MySQL connection pool
 const pool = mysql.createPool({
     host: process.env.DB_HOST,
 
@@ -60,10 +89,13 @@ const pool = mysql.createPool({
     decimalNumbers: true
 });
 
+// Test database connection
 export async function testDatabaseConnection() {
-    const connection = await pool.getConnection();
+    let connection;
 
     try {
+        connection = await pool.getConnection();
+
         await connection.ping();
 
         const [rows] = await connection.execute(
@@ -78,8 +110,20 @@ export async function testDatabaseConnection() {
             `Connected database: ${rows[0].databaseName}`
         );
 
+        return true;
+
+    } catch (error) {
+        console.error(
+            "STAY HUB MySQL connection failed:",
+            error.message
+        );
+
+        throw error;
+
     } finally {
-        connection.release();
+        if (connection) {
+            connection.release();
+        }
     }
 }
 
