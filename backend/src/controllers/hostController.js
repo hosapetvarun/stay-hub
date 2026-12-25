@@ -1,3 +1,4 @@
+
 import {
     activateHostAccount,
     getHostProperties,
@@ -9,10 +10,13 @@ import {
 
 function parsePositiveId(value) {
     const text = String(value ?? "");
+
     if (!/^[1-9]\d*$/.test(text)) {
         return null;
     }
+
     const id = Number(text);
+
     return Number.isSafeInteger(id) ? id : null;
 }
 
@@ -20,6 +24,7 @@ function cleanText(value, maxLength) {
     if (typeof value !== "string") {
         return "";
     }
+
     return value.trim().slice(0, maxLength);
 }
 
@@ -42,30 +47,55 @@ function normalizePropertyInput(body) {
 
     return {
         title: cleanText(body?.title, 200),
+
         description: cleanText(body?.description, 5000),
+
         location: cleanText(body?.location, 255),
+
         city: cleanText(body?.city, 120),
+
         country: cleanText(body?.country || "India", 120),
+
         category: cleanText(body?.category, 100),
+
         property_type: cleanText(
-            body?.propertyType || body?.property_type,
+            body?.propertyType ?? body?.property_type,
             100
         ),
-        nightly_price: Number(body?.nightlyPrice || body?.nightly_price),
-        max_guests: Number(body?.guests || body?.max_guests),
+
+        nightly_price: Number(
+            body?.nightlyPrice ?? body?.nightly_price
+        ),
+
+        max_guests: Number(
+            body?.guests ?? body?.max_guests
+        ),
+
         bedrooms: Number(body?.bedrooms),
-        beds: Number(body?.beds || body?.bedrooms),
+
+        beds: Number(
+            body?.beds ?? body?.bedrooms
+        ),
+
         bathrooms: Number(body?.bathrooms),
+
         check_in_time:
             typeof body?.checkInTime === "string"
                 ? body.checkInTime
                 : "14:00:00",
+
         check_out_time:
             typeof body?.checkOutTime === "string"
                 ? body.checkOutTime
                 : "11:00:00",
-        house_rules: cleanText(body?.houseRules || body?.house_rules, 5000),
+
+        house_rules: cleanText(
+            body?.houseRules ?? body?.house_rules,
+            5000
+        ),
+
         amenities,
+
         images
     };
 }
@@ -100,9 +130,11 @@ function validateProperty(property) {
     return "";
 }
 
+// Activate host account
 export async function activateHost(req, res, next) {
     try {
         const user = await activateHostAccount(req.user.id);
+
         req.user.role = "host";
 
         return res.status(200).json({
@@ -115,10 +147,10 @@ export async function activateHost(req, res, next) {
     }
 }
 
+// Get all properties belonging to the logged-in host
 export async function listHostProperties(req, res, next) {
     try {
-        const properties =
-            await getHostProperties(req.user.id);
+        const properties = await getHostProperties(req.user.id);
 
         return res.status(200).json({
             success: true,
@@ -129,9 +161,11 @@ export async function listHostProperties(req, res, next) {
     }
 }
 
+// Create a new property draft
 export async function createProperty(req, res, next) {
     try {
         const property = normalizePropertyInput(req.body);
+
         const validation = validateProperty(property);
 
         if (validation) {
@@ -141,8 +175,10 @@ export async function createProperty(req, res, next) {
             });
         }
 
-        const created =
-            await createHostProperty(req.user.id, property);
+        const created = await createHostProperty(
+            req.user.id,
+            property
+        );
 
         return res.status(201).json({
             success: true,
@@ -154,10 +190,12 @@ export async function createProperty(req, res, next) {
     }
 }
 
+// Update an existing property
 export async function updateProperty(req, res, next) {
     try {
-        const propertyId =
-            parsePositiveId(req.params.propertyId);
+        const propertyId = parsePositiveId(
+            req.params.propertyId
+        );
 
         if (!propertyId) {
             return res.status(400).json({
@@ -167,6 +205,7 @@ export async function updateProperty(req, res, next) {
         }
 
         const property = normalizePropertyInput(req.body);
+
         const validation = validateProperty(property);
 
         if (validation) {
@@ -176,12 +215,11 @@ export async function updateProperty(req, res, next) {
             });
         }
 
-        const updated =
-            await updateHostProperty(
-                req.user.id,
-                propertyId,
-                property
-            );
+        const updated = await updateHostProperty(
+            req.user.id,
+            propertyId,
+            property
+        );
 
         if (!updated) {
             return res.status(404).json({
@@ -200,12 +238,24 @@ export async function updateProperty(req, res, next) {
     }
 }
 
+// Publish a property
 export async function publishProperty(req, res, next) {
     try {
-        const propertyId =
-            parsePositiveId(req.params.propertyId);
-        const property =
-            await getHostProperty(req.user.id, propertyId);
+        const propertyId = parsePositiveId(
+            req.params.propertyId
+        );
+
+        if (!propertyId) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid property ID is required"
+            });
+        }
+
+        const property = await getHostProperty(
+            req.user.id,
+            propertyId
+        );
 
         if (!property) {
             return res.status(404).json({
@@ -230,47 +280,59 @@ export async function publishProperty(req, res, next) {
             });
         }
 
-        const success =
-            await setHostPropertyStatus(
-                req.user.id,
-                propertyId,
-                "published"
-            );
+        const success = await setHostPropertyStatus(
+            req.user.id,
+            propertyId,
+            "published"
+        );
 
-        return success
-            ? res.status(200).json({
-                success: true,
-                message: "Listing published"
-            })
-            : res.status(404).json({
+        if (!success) {
+            return res.status(404).json({
                 success: false,
                 message: "Property not found"
             });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Listing published"
+        });
     } catch (error) {
         next(error);
     }
 }
 
+// Unpublish a property
 export async function unpublishProperty(req, res, next) {
     try {
-        const propertyId =
-            parsePositiveId(req.params.propertyId);
-        const success =
-            await setHostPropertyStatus(
-                req.user.id,
-                propertyId,
-                "draft"
-            );
+        const propertyId = parsePositiveId(
+            req.params.propertyId
+        );
 
-        return success
-            ? res.status(200).json({
-                success: true,
-                message: "Listing unpublished"
-            })
-            : res.status(404).json({
+        if (!propertyId) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid property ID is required"
+            });
+        }
+
+        const success = await setHostPropertyStatus(
+            req.user.id,
+            propertyId,
+            "draft"
+        );
+
+        if (!success) {
+            return res.status(404).json({
                 success: false,
                 message: "Property not found"
             });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Listing unpublished"
+        });
     } catch (error) {
         next(error);
     }
