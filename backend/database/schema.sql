@@ -1,0 +1,14 @@
+CREATE DATABASE IF NOT EXISTS stay_hub
+CHARACTER SET utf8mb4
+COLLATE utf8mb4_unicode_ci;
+
+USE stay_hub;
+
+CREATE TABLE IF NOT EXISTS users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(150) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role ENUM('guest', 'host', 'admin') NOT NULL DEFAULT 'guest',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

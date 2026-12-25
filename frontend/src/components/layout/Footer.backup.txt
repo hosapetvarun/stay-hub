@@ -1,0 +1,102 @@
+import { Link } from "react-router";
+
+import {
+    House,
+    Instagram,
+    Facebook,
+    Globe2,
+    Heart,
+} from "lucide-react";
+
+function Footer() {
+    const year = new Date().getFullYear();
+
+    return (
+        <footer className="site-footer">
+            <div className="footer-container">
+                <div className="footer-top">
+                    <div className="footer-brand-column">
+                        <Link to="/" className="brand footer-brand">
+                            <div className="brand-mark">
+                                <House size={21} />
+                            </div>
+
+                            <span>
+                                STAY<span className="brand-accent">HUB</span>
+                            </span>
+                        </Link>
+
+                        <p>
+                            Discover exceptional places, explore new destinations, and feel at
+                            home wherever you go.
+                        </p>
+
+                        <div className="footer-socials">
+                            <span
+                                className="social-placeholder"
+                                title="Social profiles coming later"
+                            >
+                                <Instagram size={19} />
+                            </span>
+
+                            <span
+                                className="social-placeholder"
+                                title="Social profiles coming later"
+                            >
+                                <Facebook size={19} />
+                            </span>
+
+                            <span
+                                className="social-placeholder"
+                                title="Social profiles coming later"
+                            >
+                                <Globe2 size={19} />
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="footer-links-column">
+                        <h4>Explore</h4>
+
+                        <Link to="/">Discover stays</Link>
+
+                        <Link to="/preview/experiences">Experiences</Link>
+
+                        <Link to="/preview/wishlist">Wishlist</Link>
+                    </div>
+
+                    <div className="footer-links-column">
+                        <h4>Hosting</h4>
+
+                        <Link to="/preview/host">Become a host</Link>
+
+                        <Link to="/preview/host">Host resources</Link>
+                    </div>
+
+                    <div className="footer-links-column">
+                        <h4>Account</h4>
+
+                        <Link to="/preview/login">Log in</Link>
+
+                        <Link to="/preview/signup">Create account</Link>
+
+                        <Link to="/status">System status</Link>
+                    </div>
+                </div>
+
+                <div className="footer-bottom">
+                    <p>
+                        © {year} STAY HUB. All rights reserved.
+                    </p>
+
+                    <p className="footer-made">
+                        Made for people who love to explore.
+                        <Heart size={14} />
+                    </p>
+                </div>
+            </div>
+        </footer>
+    );
+}
+
+export default Footer;
