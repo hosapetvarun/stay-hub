@@ -14,6 +14,11 @@ import {
     saveHostDraft,
     deleteHostDraft
 } from "../utils/hostDrafts";
+import { useAuth } from "../context/AuthContext";
+import {
+    activateHostAccount,
+    createHostProperty
+} from "../services/hostService";
 import "../styles/pages.css";
 
 const emptyDraft = {
@@ -32,6 +37,7 @@ const emptyDraft = {
 };
 
 function HostPage() {
+    const { isAuthenticated, user } = useAuth();
     const [draft, setDraft] = useState(emptyDraft);
     const [drafts, setDrafts] = useState([]);
     const [preview, setPreview] = useState(false);
@@ -63,7 +69,7 @@ function HostPage() {
         return "";
     }
 
-    function saveDraft() {
+    async function saveDraft() {
         const validation = validateDraft();
         if (validation) {
             setError(validation);
@@ -73,6 +79,47 @@ function HostPage() {
         setDrafts(getHostDrafts());
         setPreview(false);
         setError("");
+
+        if (isAuthenticated) {
+            try {
+                if (user?.role !== "host") {
+                    await activateHostAccount();
+                }
+
+                await createHostProperty({
+                    title: draft.title,
+                    description: draft.description,
+                    location: draft.location,
+                    city: draft.location,
+                    country: "India",
+                    category: draft.category,
+                    propertyType: draft.type,
+                    nightlyPrice: Number(draft.price),
+                    guests: Number(draft.guests),
+                    bedrooms: Number(draft.bedrooms),
+                    beds: Number(draft.bedrooms),
+                    bathrooms: Number(draft.bathrooms),
+                    amenities: draft.amenities
+                        .split(",")
+                        .map((item) => item.trim())
+                        .filter(Boolean),
+                    images: draft.photos
+                        .split("\n")
+                        .map((item) => item.trim())
+                        .filter(Boolean),
+                    houseRules: draft.houseRules
+                });
+
+                setError(
+                    "Local draft saved. A server-side draft was also created and remains unpublished."
+                );
+            } catch (serverError) {
+                setError(
+                    serverError?.response?.data?.message ||
+                    "Local draft saved. Server draft connection failed."
+                );
+            }
+        }
     }
 
     function editDraft(item) {

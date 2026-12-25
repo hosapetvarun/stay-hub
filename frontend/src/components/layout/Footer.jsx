@@ -21,13 +21,13 @@ function Footer() {
           <div className="footer-brand-column">
 
             <Link to="/" className="brand footer-brand">
-              <div className="brand-mark">
-                <House size={21} />
-              </div>
-
-              <span>
-                STAY<span className="brand-accent">HUB</span>
-              </span>
+              <img
+                src="/branding/stayhub-logo.png"
+                alt="STAY HUB"
+                className="official-brand-image footer-official-brand"
+                width="1460"
+                height="365"
+              />
             </Link>
 
             <p>

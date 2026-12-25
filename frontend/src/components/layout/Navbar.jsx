@@ -54,14 +54,13 @@ function Navbar() {
                     onClick={closeMenu}
                     aria-label="STAY HUB home"
                 >
-                    <div className="brand-mark">
-                        <House size={23} strokeWidth={2.5} />
-                    </div>
-
-                    <span>
-                        STAY
-                        <span className="brand-accent">HUB</span>
-                    </span>
+                    <img
+                        src="/branding/stayhub-logo.png"
+                        alt="STAY HUB"
+                        className="official-brand-image"
+                        width="1460"
+                        height="365"
+                    />
                 </Link>
 
                 {/* Desktop Navigation */}

@@ -70,6 +70,20 @@ test(
             }
         );
 
+        test(
+            "Wishlist requires authentication",
+            async () => {
+                const response = await fetch(
+                    `${BASE_URL}/api/wishlists`
+                );
+
+                assert.equal(response.status, 401);
+
+                const result = await response.json();
+                assert.equal(result.success, false);
+            }
+        );
+
         assert.equal(response.status, 401);
 
         const result = await response.json();

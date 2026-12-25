@@ -42,6 +42,14 @@ import {
   fetchPropertyById,
   fetchProperties
 } from "../services/propertyService";
+import {
+  fetchPropertyReviews,
+  submitPropertyReview
+} from "../services/reviewService";
+import {
+  getMyBookings
+} from "../services/bookingService";
+import { useAuth } from "../context/AuthContext";
 import PropertyCard from "../components/properties/PropertyCard";
 import {
   isWishlisted,
@@ -86,6 +94,21 @@ function PropertyDetailsPage() {
     useState([]);
   const [wishlisted, setWishlisted] =
     useState(false);
+  const [reviews, setReviews] = useState([]);
+  const [reviewSummary, setReviewSummary] =
+    useState({ reviewCount: 0, averageRating: null });
+  const [eligibleBookingId, setEligibleBookingId] =
+    useState("");
+  const [reviewRating, setReviewRating] =
+    useState(5);
+  const [reviewComment, setReviewComment] =
+    useState("");
+  const [reviewMessage, setReviewMessage] =
+    useState("");
+  const [reviewSubmitting, setReviewSubmitting] =
+    useState(false);
+
+  const { isAuthenticated } = useAuth();
 
   /* ============================================
      LOAD REAL PROPERTY
@@ -160,6 +183,53 @@ function PropertyDetailsPage() {
 
     loadSimilar();
 
+    async function loadReviews() {
+      try {
+        const result =
+          await fetchPropertyReviews(property.id);
+        setReviews(result.reviews);
+        setReviewSummary(result.summary);
+      } catch {
+        setReviews([]);
+        setReviewSummary({
+          reviewCount: 0,
+          averageRating: null
+        });
+      }
+    }
+
+    async function loadEligibleBookings() {
+      if (!isAuthenticated) {
+        setEligibleBookingId("");
+        return;
+      }
+
+      try {
+        const bookings = await getMyBookings();
+        const today = new Date()
+          .toISOString()
+          .slice(0, 10);
+        const eligible = bookings.find(
+          (booking) =>
+            String(booking.property_id) ===
+              String(property.id) &&
+            ["confirmed", "completed"].includes(
+              booking.status
+            ) &&
+            booking.check_out <= today
+        );
+
+        setEligibleBookingId(
+          eligible ? String(eligible.id) : ""
+        );
+      } catch {
+        setEligibleBookingId("");
+      }
+    }
+
+    loadReviews();
+    loadEligibleBookings();
+
     const syncWishlist = () =>
       setWishlisted(isWishlisted(property.id));
 
@@ -173,7 +243,7 @@ function PropertyDetailsPage() {
         "stay-hub:wishlist",
         syncWishlist
       );
-  }, [property]);
+  }, [property, isAuthenticated]);
 
   async function shareProperty() {
     const shareUrl = window.location.href;
@@ -194,6 +264,45 @@ function PropertyDetailsPage() {
     }
 
     await navigator.clipboard?.writeText(shareUrl);
+  }
+
+  async function handleReviewSubmit(event) {
+    event.preventDefault();
+
+    if (!eligibleBookingId) {
+      setReviewMessage(
+        "A completed booking is required before submitting a review."
+      );
+      return;
+    }
+
+    setReviewSubmitting(true);
+    setReviewMessage("");
+
+    try {
+      const result = await submitPropertyReview({
+        propertyId: property.id,
+        bookingId: Number(eligibleBookingId),
+        rating: reviewRating,
+        comment: reviewComment
+      });
+
+      setReviewSummary(result.summary);
+      setReviewMessage("Review submitted.");
+      setReviewComment("");
+      setEligibleBookingId("");
+
+      const updated =
+        await fetchPropertyReviews(property.id);
+      setReviews(updated.reviews);
+    } catch (error) {
+      setReviewMessage(
+        error?.response?.data?.message ||
+        "Unable to submit review."
+      );
+    } finally {
+      setReviewSubmitting(false);
+    }
   }
 
   /* ============================================
@@ -598,26 +707,101 @@ function PropertyDetailsPage() {
                 <h2>
                   <Star size={23} />
 
-                  {hasRating
-                    ? `${ratingText} · Reviews`
+                  {reviewSummary.averageRating
+                    ? `${reviewSummary.averageRating.toFixed(2)} · Reviews`
                     : "Guest reviews"}
                 </h2>
 
-                <div className="reviews-placeholder">
+                {reviews.length === 0 ? (
+                  <div className="reviews-placeholder">
+                    <Heart size={30} />
+                    <h3>No verified reviews yet</h3>
+                    <p>
+                      Reviews will appear here after eligible
+                      guests submit them for a completed stay.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="review-list">
+                    {reviews.map((review) => (
+                      <article
+                        className="review-card"
+                        key={review.id}
+                      >
+                        <div>
+                          <strong>{review.full_name}</strong>
+                          <span>★ {review.rating}/5</span>
+                        </div>
+                        {review.comment && (
+                          <p>{review.comment}</p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
 
-                  <Heart size={30} />
+                {isAuthenticated && eligibleBookingId && (
+                  <form
+                    className="review-form"
+                    onSubmit={handleReviewSubmit}
+                  >
+                    <h3>Share your stay</h3>
 
-                  <h3>
-                    Real guest reviews are coming
-                  </h3>
+                    <label>
+                      Rating
+                      <select
+                        value={reviewRating}
+                        onChange={(event) =>
+                          setReviewRating(
+                            Number(event.target.value)
+                          )
+                        }
+                      >
+                        {[5, 4, 3, 2, 1].map((number) =>
+                          <option
+                            key={number}
+                            value={number}
+                          >
+                            {number} stars
+                          </option>
+                        )}
+                      </select>
+                    </label>
 
-                  <p>
-                    Verified guest reviews will
-                    become available when the
-                    review system is implemented.
-                  </p>
+                    <label>
+                      Comment
+                      <textarea
+                        value={reviewComment}
+                        maxLength={2000}
+                        onChange={(event) =>
+                          setReviewComment(
+                            event.target.value
+                          )
+                        }
+                        placeholder="Optional review"
+                      />
+                    </label>
 
-                </div>
+                    {reviewMessage && (
+                      <p
+                        className="review-message"
+                        role="status"
+                      >
+                        {reviewMessage}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="primary-button"
+                      disabled={reviewSubmitting}
+                    >
+                      {reviewSubmitting
+                        ? "Submitting..."
+                        : "Submit review"}
+                    </button>
+                  </form>
+                )}
 
               </section>
 

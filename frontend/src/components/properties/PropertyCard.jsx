@@ -17,6 +17,12 @@ import {
     isWishlisted,
     toggleWishlist
 } from "../../utils/wishlist";
+import { useAuth } from "../../context/AuthContext";
+import {
+    saveServerWishlistProperty,
+    removeServerWishlistProperty,
+    setWishlistIds
+} from "../../services/wishlistService";
 
 const formatPrice = (price) => {
     return new Intl.NumberFormat("en-IN", {
@@ -28,6 +34,7 @@ const formatPrice = (price) => {
 
 function PropertyCard({ property }) {
     const location = useLocation();
+    const { isAuthenticated } = useAuth();
     const [wishlisted, setWishlisted] =
         useState(isWishlisted(property.id));
 
@@ -96,8 +103,26 @@ function PropertyCard({ property }) {
                             ? "Remove from wishlist"
                             : "Add to wishlist"
                     }
-                    onClick={() => {
-                        toggleWishlist(property.id);
+                    onClick={async () => {
+                        if (isAuthenticated) {
+                            try {
+                                const ids = wishlisted
+                                    ? await removeServerWishlistProperty(
+                                        property.id
+                                    )
+                                    : await saveServerWishlistProperty(
+                                        property.id
+                                    );
+                                setWishlistIds(ids);
+                            } catch (error) {
+                                console.warn(
+                                    "Wishlist update failed:",
+                                    error
+                                );
+                            }
+                        } else {
+                            toggleWishlist(property.id);
+                        }
                     }}
                 >
                     <Heart

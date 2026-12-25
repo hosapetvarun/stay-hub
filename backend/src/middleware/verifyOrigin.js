@@ -12,7 +12,10 @@ export function verifyOrigin(req, res, next) {
         });
     }
 
-    if (!req.is("application/json")) {
+    if (
+        req.method !== "DELETE" &&
+        !req.is("application/json")
+    ) {
         return res.status(415).json({
             success: false,
             message: "JSON content type required"

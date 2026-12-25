@@ -43,8 +43,42 @@ async function attachDetails(properties) {
         ids
     );
 
+    const [reviews] = await pool.query(
+        `
+        SELECT
+            property_id,
+            COUNT(*) AS review_count,
+            AVG(rating) AS average_rating
+        FROM reviews
+        WHERE property_id IN (${placeholders})
+        GROUP BY property_id
+        `,
+        ids
+    );
+
     return properties.map(property => ({
         ...property,
+
+        rating:
+            reviews.find(
+                review =>
+                    review.property_id === property.id
+            )?.average_rating
+                ? Number(
+                    reviews.find(
+                        review =>
+                            review.property_id === property.id
+                    ).average_rating
+                )
+                : null,
+
+        reviews:
+            Number(
+                reviews.find(
+                    review =>
+                        review.property_id === property.id
+                )?.review_count || 0
+            ),
 
         images: images.filter(
             image => image.property_id === property.id

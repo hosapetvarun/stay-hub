@@ -97,9 +97,13 @@ export function normalizeProperty(property) {
 
         featured: Boolean(property.featured),
 
-        rating: null,
+        rating:
+            typeof property.rating === "number"
+                ? property.rating
+                : null,
 
-        reviews: 0,
+        reviews:
+            Number(property.reviews) || 0,
 
         amenities: property.amenities || []
     };

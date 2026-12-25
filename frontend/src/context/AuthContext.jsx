@@ -11,6 +11,22 @@ import {
   fetchCurrentUser,
   logoutUser
 } from "../services/authService";
+import {
+  mergeWishlistWithAccount,
+  setWishlistIds
+} from "../services/wishlistService";
+
+async function syncAccountWishlist() {
+  try {
+    const ids = await mergeWishlistWithAccount();
+    setWishlistIds(ids);
+  } catch (error) {
+    console.warn(
+      "Unable to synchronize wishlist:",
+      error
+    );
+  }
+}
 
 const AuthContext = createContext(null);
 
@@ -32,6 +48,7 @@ export function AuthProvider({ children }) {
 
         if (!cancelled) {
           setUser(currentUser);
+          await syncAccountWishlist();
         }
 
       } catch (error) {
@@ -67,6 +84,7 @@ export function AuthProvider({ children }) {
         });
 
       setUser(authenticatedUser);
+      await syncAccountWishlist();
 
       return authenticatedUser;
 
@@ -84,6 +102,7 @@ export function AuthProvider({ children }) {
         await loginUser(credentials);
 
       setUser(authenticatedUser);
+      await syncAccountWishlist();
 
       return authenticatedUser;
 

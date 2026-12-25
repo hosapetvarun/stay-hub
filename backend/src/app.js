@@ -8,6 +8,11 @@ import propertyRoutes from "./routes/propertyRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import sessionRoutes from "./routes/sessionRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";
+import wishlistRoutes from "./routes/wishlistRoutes.js";
+import reviewRoutes from "./routes/reviewRoutes.js";
+import hostRoutes from "./routes/hostRoutes.js";
+import messageRoutes from "./routes/messageRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
 
 const app = express();
 
@@ -56,6 +61,11 @@ app.use("/api/auth", authRoutes);
 app.use("/api/session", sessionRoutes);
 
 app.use("/api/bookings", bookingRoutes);
+app.use("/api/wishlists", wishlistRoutes);
+app.use("/api/reviews", reviewRoutes);
+app.use("/api/host", hostRoutes);
+app.use("/api/messages", messageRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.use((req, res) => {
   res.status(404).json({
@@ -66,6 +76,16 @@ app.use((req, res) => {
 
 app.use((err, req, res, next) => {
   console.error(err);
+
+  if (
+    err?.code === "ER_NO_SUCH_TABLE"
+  ) {
+    return res.status(503).json({
+      success: false,
+      message:
+        "This integration is unavailable until the database migration is applied"
+    });
+  }
 
   res.status(500).json({
     status: "error",

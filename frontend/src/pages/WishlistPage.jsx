@@ -5,27 +5,48 @@ import Footer from "../components/layout/Footer";
 import PropertyGrid from "../components/properties/PropertyGrid";
 import { fetchProperties } from "../services/propertyService";
 import { getWishlistIds } from "../utils/wishlist";
+import { useAuth } from "../context/AuthContext";
+import { fetchServerWishlist } from "../services/wishlistService";
 import "../styles/pages.css";
 
 function WishlistPage() {
+    const {
+        isAuthenticated,
+        initializing
+    } = useAuth();
     const [properties, setProperties] = useState([]);
     const [loading, setLoading] = useState(true);
 
     function loadWishlist() {
         setLoading(true);
-        fetchProperties()
-            .then((allProperties) => {
-                const ids = getWishlistIds();
+        Promise.all([
+            fetchProperties(),
+            isAuthenticated
+                ? fetchServerWishlist()
+                : Promise.resolve(getWishlistIds())
+        ])
+            .then(([allProperties, ids]) => {
                 setProperties(
                     allProperties.filter((property) =>
                         ids.includes(String(property.id))
                     )
                 );
             })
+            .catch((error) => {
+                console.warn(
+                    "Unable to load wishlist:",
+                    error
+                );
+                setProperties([]);
+            })
             .finally(() => setLoading(false));
     }
 
     useEffect(() => {
+        if (initializing) {
+            return;
+        }
+
         loadWishlist();
         window.addEventListener(
             "stay-hub:wishlist",
@@ -36,7 +57,7 @@ function WishlistPage() {
                 "stay-hub:wishlist",
                 loadWishlist
             );
-    }, []);
+    }, [initializing, isAuthenticated]);
 
     return (
         <div className="page-shell">
@@ -44,11 +65,16 @@ function WishlistPage() {
             <main className="content-page">
                 <div className="content-container">
                     <header className="content-page-header">
-                        <span className="eyebrow">LOCAL COLLECTION</span>
+                        <span className="eyebrow">
+                            {isAuthenticated
+                                ? "ACCOUNT COLLECTION"
+                                : "LOCAL COLLECTION"}
+                        </span>
                         <h1>My Wishlist</h1>
                         <p>
-                            Saved on this device. Sign-in does not sync
-                            wishlist items across devices yet.
+                            {isAuthenticated
+                                ? "Saved to your account and synchronized across signed-in devices."
+                                : "Saved on this device. Sign in to merge these items into your account."}
                         </p>
                     </header>
 
