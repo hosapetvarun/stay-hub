@@ -89,6 +89,22 @@ export async function findOverlappingBooking(
   return rows[0] || null;
 }
 
+export async function refreshBookingStatuses(connection = pool) {
+  await connection.execute(`
+    UPDATE bookings
+    SET status = 'expired'
+    WHERE status = 'pending'
+      AND check_in <= CURRENT_DATE()
+  `);
+
+  await connection.execute(`
+    UPDATE bookings
+    SET status = 'completed'
+    WHERE status = 'confirmed'
+      AND check_out < CURRENT_DATE()
+  `);
+}
+
 
 /* ============================================
    CREATE BOOKING
@@ -157,12 +173,7 @@ export async function insertBooking(
 export async function getBookingsByGuest(
   guestId
 ) {
-  await pool.execute(`
-    UPDATE bookings
-    SET status = 'completed'
-    WHERE status = 'confirmed'
-      AND check_out <= CURRENT_DATE()
-  `);
+  await refreshBookingStatuses(pool);
 
   const [rows] = await pool.execute(
     `
@@ -223,14 +234,7 @@ export async function getBookingById(
   bookingId,
   guestId
 ) {
-  await pool.execute(`
-    UPDATE bookings
-    SET status = 'completed'
-    WHERE status = 'confirmed'
-      AND guest_id = ?
-      AND id = ?
-      AND check_out <= CURRENT_DATE()
-  `, [guestId, bookingId]);
+  await refreshBookingStatuses(pool);
 
   const [rows] = await pool.execute(
     `
@@ -296,7 +300,7 @@ export async function getBookingById(
    can change to cancelled.
 
    Cancellation must happen before
-   the scheduled check-out date.
+   the scheduled check-in date.
 ============================================ */
 
 export async function cancelBooking(
@@ -313,7 +317,7 @@ export async function cancelBooking(
       SELECT
         id,
         status,
-        DATE_FORMAT(check_out, '%Y-%m-%d') AS check_out,
+        DATE_FORMAT(check_in, '%Y-%m-%d') AS check_in,
         DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS today
       FROM bookings
       WHERE id = ?
@@ -335,21 +339,27 @@ export async function cancelBooking(
       return "not_eligible";
     }
 
-    if (String(booking.check_out).slice(0, 10) <= String(booking.today).slice(0, 10)) {
+    if (String(booking.check_in).slice(0, 10) <= String(booking.today).slice(0, 10)) {
       await connection.rollback();
-      return "check_out_started";
+      return "check_in_started";
     }
 
-    await connection.execute(
+    const [updateResult] = await connection.execute(
       `
       UPDATE bookings
       SET status = 'cancelled'
       WHERE id = ?
         AND guest_id = ?
         AND status IN ('pending', 'confirmed')
+        AND check_in > CURRENT_DATE()
       `,
       [bookingId, guestId]
     );
+
+    if (updateResult.affectedRows !== 1) {
+      await connection.rollback();
+      return "not_eligible";
+    }
 
     await connection.commit();
     return "cancelled";

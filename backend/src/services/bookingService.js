@@ -8,7 +8,8 @@ import {
     cancelBooking,
     commitBookingTransaction,
     rollbackBookingTransaction,
-    releaseBookingConnection
+    releaseBookingConnection,
+    refreshBookingStatuses
 } from "../models/bookingModel.js";
 
 /* ============================================
@@ -93,11 +94,14 @@ function validateDateRange(checkIn, checkOut) {
         "checkOut"
     );
 
-    const today = new Date()
-        .toISOString()
-        .slice(0, 10);
+    const today = new Date();
+    const todayString = [
+        today.getUTCFullYear(),
+        String(today.getUTCMonth() + 1).padStart(2, "0"),
+        String(today.getUTCDate()).padStart(2, "0")
+    ].join("-");
 
-    if (checkIn < today) {
+    if (checkIn < todayString) {
         throw new BookingError(
             "Check-in date cannot be in the past"
         );
@@ -242,6 +246,8 @@ export async function createBookingForUser(
         connection = await beginBookingTransaction();
 
         transactionStarted = true;
+
+        await refreshBookingStatuses(connection);
 
         /* LOCK PROPERTY */
 
@@ -466,9 +472,9 @@ export async function cancelUserBooking(
         );
     }
 
-    if (cancellationResult === "check_out_started") {
+    if (cancellationResult === "check_in_started") {
         throw new BookingError(
-            "This booking can no longer be cancelled because check-out has started",
+            "This booking can no longer be cancelled because check-in has started",
             409
         );
     }

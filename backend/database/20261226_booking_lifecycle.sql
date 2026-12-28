@@ -7,8 +7,21 @@ ALTER TABLE bookings
         'confirmed',
         'rejected',
         'cancelled',
-        'completed'
+        'completed',
+        'expired'
     ) NOT NULL DEFAULT 'pending';
+
+-- Expire pending requests once check-in has started.
+UPDATE bookings
+SET status = 'expired'
+WHERE status = 'pending'
+  AND check_in <= CURRENT_DATE();
+
+-- Complete confirmed stays only after checkout has passed.
+UPDATE bookings
+SET status = 'completed'
+WHERE status = 'confirmed'
+  AND check_out < CURRENT_DATE();
 
 ALTER TABLE bookings
     ADD COLUMN IF NOT EXISTS booking_reference VARCHAR(32) NULL AFTER id;
@@ -20,8 +33,8 @@ WHERE booking_reference IS NULL;
 ALTER TABLE bookings
     MODIFY COLUMN booking_reference VARCHAR(32) NOT NULL;
 
-ALTER TABLE bookings
-    ADD UNIQUE INDEX IF NOT EXISTS uq_booking_reference (booking_reference);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_booking_reference
+    ON bookings (booking_reference);
 
-ALTER TABLE bookings
-    ADD INDEX IF NOT EXISTS idx_booking_status (status);
+CREATE INDEX IF NOT EXISTS idx_booking_status
+    ON bookings (status);

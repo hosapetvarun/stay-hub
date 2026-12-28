@@ -123,6 +123,54 @@ test(
             }
         );
 
+        test("Host dashboard booking routes require authentication", async () => {
+            const response = await fetch(`${BASE_URL}/api/host/bookings`);
+
+            assert.equal(response.status, 401);
+
+            const result = await response.json();
+            assert.equal(result.success, false);
+        });
+
+        test("Unauthenticated cancellation is rejected before CSRF validation", async () => {
+            const response = await fetch(
+                `${BASE_URL}/api/bookings/1/cancel`,
+                {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Origin: "http://localhost:5173",
+                        "X-CSRF-Token": "invalid"
+                    },
+                    body: JSON.stringify({})
+                }
+            );
+
+            assert.equal(response.status, 401);
+
+            const result = await response.json();
+            assert.equal(result.success, false);
+        });
+
+        test("Booking lifecycle migration includes expired and completed states", () => {
+            const testDir = path.dirname(fileURLToPath(import.meta.url));
+            const backendRoot = path.resolve(testDir, "..");
+            const migration = fs.readFileSync(
+                path.join(backendRoot, "database/20261226_booking_lifecycle.sql"),
+                "utf8"
+            );
+            const bookingModel = fs.readFileSync(
+                path.join(backendRoot, "src/models/bookingModel.js"),
+                "utf8"
+            );
+
+            assert.match(migration, /'expired'/);
+            assert.match(migration, /check_in <= CURRENT_DATE/);
+            assert.match(migration, /check_out < CURRENT_DATE/);
+            assert.match(bookingModel, /check_in > CURRENT_DATE/);
+            assert.match(bookingModel, /status IN \('pending', 'confirmed'\)/);
+        });
+
         test(
             "Wishlist requires authentication",
             async () => {

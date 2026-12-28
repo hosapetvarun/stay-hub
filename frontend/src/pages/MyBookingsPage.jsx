@@ -41,13 +41,13 @@ function getBookingCategory(booking) {
         return "cancelled";
     }
 
-    if (booking.status === "completed") {
+    if (["completed", "expired"].includes(booking.status)) {
         return "past";
     }
 
     const today = getTodayString();
 
-    if (booking.check_out <= today) {
+    if (booking.check_out < today) {
         return "past";
     }
 
@@ -72,7 +72,8 @@ function BookingStatus({ status }) {
         confirmed: "Confirmed",
         rejected: "Rejected",
         cancelled: "Cancelled",
-        completed: "Completed"
+        completed: "Completed",
+        expired: "Expired"
     };
 
     return (
@@ -99,7 +100,30 @@ function BookingItem({
         ["pending", "confirmed"].includes(
             booking.status
         ) &&
-        booking.check_out > getTodayString();
+        booking.check_in > getTodayString();
+
+    function getCancellationUnavailableReason() {
+        if (booking.status === "cancelled") {
+            return "This booking is already cancelled.";
+        }
+        if (booking.status === "rejected") {
+            return "Cancellation is unavailable because the host rejected this request.";
+        }
+        if (booking.status === "expired") {
+            return "Cancellation is unavailable because this pending request expired.";
+        }
+        if (booking.status === "completed") {
+            return "Cancellation is unavailable because this stay is completed.";
+        }
+        if (["pending", "confirmed"].includes(booking.status) &&
+            booking.check_in <= getTodayString()) {
+            return "Cancellation is unavailable because check-in has started.";
+        }
+        return "";
+    }
+
+    const cancellationUnavailableReason =
+        getCancellationUnavailableReason();
 
     const isCancelling =
         cancellingId === booking.id;
@@ -211,6 +235,13 @@ function BookingItem({
 
             </div>
 
+            {cancellationUnavailableReason && (
+                <p className="mb-booking-note">
+                    <ShieldCheck size={15} />
+                    {cancellationUnavailableReason}
+                </p>
+            )}
+
             {category === "past" && (
                 <p className="mb-booking-note">
                     <Clock3 size={15} />
@@ -278,7 +309,9 @@ function MyBookingsPage() {
         }
 
         const confirmed = window.confirm(
-            `Cancel booking #${booking.id} for ${booking.property_title}?`
+            `Cancel booking #${booking.booking_reference || booking.id} for ${booking.property_title}?\n\n` +
+            `Stay: ${formatBookingDate(booking.check_in)} to ${formatBookingDate(booking.check_out)}\n\n` +
+            "This will release the reservation dates. This action cannot be undone."
         );
 
         if (!confirmed) {
@@ -291,20 +324,10 @@ function MyBookingsPage() {
 
         try {
             await cancelBooking(booking.id);
-
-            setBookings((current) =>
-                current.map((item) =>
-                    item.id === booking.id
-                        ? {
-                            ...item,
-                            status: "cancelled"
-                        }
-                        : item
-                )
-            );
+            await loadBookings();
 
             setNotice(
-                `Booking #${booking.id} cancelled successfully.`
+                `Booking #${booking.booking_reference || booking.id} cancelled successfully.`
             );
 
         } catch (err) {

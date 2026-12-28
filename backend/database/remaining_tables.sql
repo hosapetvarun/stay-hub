@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS property_amenities (
 
 CREATE TABLE IF NOT EXISTS bookings (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_reference VARCHAR(32) NOT NULL,
     property_id BIGINT UNSIGNED NOT NULL,
     guest_id BIGINT UNSIGNED NOT NULL,
     check_in DATE NOT NULL,
@@ -117,7 +118,9 @@ CREATE TABLE IF NOT EXISTS bookings (
         'pending',
         'confirmed',
         'cancelled',
-        'completed'
+        'completed',
+        'rejected',
+        'expired'
     ) NOT NULL DEFAULT 'pending',
 
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -151,6 +154,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     INDEX idx_booking_property_dates
         (property_id, check_in, check_out, status),
 
+    UNIQUE INDEX uq_booking_reference (booking_reference),
+    INDEX idx_booking_status (status),
     INDEX idx_booking_guest (guest_id)
 ) ENGINE=InnoDB;
 

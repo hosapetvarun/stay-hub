@@ -15,7 +15,7 @@ import Navbar from "../components/layout/Navbar";
 import Footer from "../components/layout/Footer";
 
 import { getHostDrafts } from "../utils/hostDrafts";
-import { formatDateOnly } from "../utils/bookingUtils";
+import { formatDateOnly, getTodayString } from "../utils/bookingUtils";
 import { useAuth } from "../context/AuthContext";
 
 import {
@@ -437,7 +437,7 @@ function HostDashboardPage() {
                             </select>
                             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter by status">
                                 <option value="">All statuses</option>
-                                {["pending","confirmed","rejected","cancelled","completed"].map((status) => (
+                                {["pending","confirmed","rejected","cancelled","completed","expired"].map((status) => (
                                     <option key={status} value={status}>{status}</option>
                                 ))}
                             </select>
@@ -456,13 +456,13 @@ function HostDashboardPage() {
                                     <p>{booking.guest_name} · {booking.guests} guest(s)</p>
                                     <p>{formatDateOnly(booking.check_in)} to {formatDateOnly(booking.check_out)}</p>
                                     <p>₹{Number(booking.total_amount).toLocaleString("en-IN")}</p>
-                                    {booking.status === "pending" && (
+                                    {booking.status === "pending" && booking.check_in > getTodayString() && (
                                         <div className="host-listing-actions">
                                             <button type="button" className="primary-button" disabled={actionLoading !== null} onClick={() => handleBookingStatus(booking, "confirmed")}>Accept</button>
                                             <button type="button" className="secondary-button" disabled={actionLoading !== null} onClick={() => handleBookingStatus(booking, "rejected")}>Reject</button>
                                         </div>
                                     )}
-                                    {["pending","confirmed"].includes(booking.status) && (
+                                    {["pending","confirmed"].includes(booking.status) && booking.check_in > getTodayString() && (
                                         <button type="button" className="secondary-button" disabled={actionLoading !== null} onClick={() => handleBookingStatus(booking, "cancelled")}>Cancel</button>
                                     )}
                                 </article>

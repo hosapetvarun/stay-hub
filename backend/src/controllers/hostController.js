@@ -344,7 +344,7 @@ export async function unpublishProperty(req, res, next) {
 export async function listHostBookings(req, res, next) {
     try {
         const propertyId = parsePositiveId(req.query.propertyId);
-        const status = ["pending", "confirmed", "rejected", "cancelled", "completed"]
+        const status = ["pending", "confirmed", "rejected", "cancelled", "completed", "expired"]
             .includes(req.query.status)
             ? req.query.status
             : "";
@@ -387,6 +387,24 @@ export async function updateHostBookingStatus(req, res, next) {
             return res.status(409).json({
                 success: false,
                 message: `Booking status cannot change from ${result.currentStatus} to ${nextStatus}`
+            });
+        }
+        if (result.error === "check_in_started") {
+            return res.status(409).json({
+                success: false,
+                message: "This booking can no longer be changed after check-in has started"
+            });
+        }
+        if (result.error === "stay_not_finished") {
+            return res.status(409).json({
+                success: false,
+                message: "A confirmed stay cannot be completed before checkout"
+            });
+        }
+        if (result.error === "double_booking") {
+            return res.status(409).json({
+                success: false,
+                message: "This property is already confirmed for overlapping dates"
             });
         }
 

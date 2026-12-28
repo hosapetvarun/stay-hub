@@ -289,9 +289,16 @@ async function replacePropertyAmenities(connection, propertyId, amenities) {
 export async function refreshCompletedBookings() {
     await pool.execute(`
         UPDATE bookings
+        SET status = 'expired'
+        WHERE status = 'pending'
+          AND check_in <= CURRENT_DATE()
+    `);
+
+    await pool.execute(`
+        UPDATE bookings
         SET status = 'completed'
         WHERE status = 'confirmed'
-          AND check_out <= CURRENT_DATE()
+          AND check_out < CURRENT_DATE()
     `);
 }
 
@@ -355,9 +362,33 @@ export async function setHostBookingStatus(hostId, bookingId, nextStatus) {
     try {
         await connection.beginTransaction();
 
+        await connection.execute(`
+            UPDATE bookings b
+            JOIN properties p ON p.id = b.property_id
+            SET b.status = 'expired'
+            WHERE b.status = 'pending'
+              AND b.check_in <= CURRENT_DATE()
+              AND p.host_id = ?
+        `, [hostId]);
+
+        await connection.execute(`
+            UPDATE bookings b
+            JOIN properties p ON p.id = b.property_id
+            SET b.status = 'completed'
+            WHERE b.status = 'confirmed'
+              AND b.check_out < CURRENT_DATE()
+              AND p.host_id = ?
+        `, [hostId]);
+
         const [rows] = await connection.execute(
             `
-            SELECT b.id, b.status, p.host_id
+            SELECT
+                b.id,
+                b.status,
+                b.property_id,
+                DATE_FORMAT(b.check_in, '%Y-%m-%d') AS check_in,
+                DATE_FORMAT(b.check_out, '%Y-%m-%d') AS check_out,
+                p.host_id
             FROM bookings b
             JOIN properties p ON p.id = b.property_id
             WHERE b.id = ?
@@ -376,17 +407,80 @@ export async function setHostBookingStatus(hostId, bookingId, nextStatus) {
             return { error: "forbidden" };
         }
 
+        await connection.execute(
+            `SELECT id FROM properties WHERE id = ? FOR UPDATE`,
+            [booking.property_id]
+        );
+
         const allowed = {
             pending: ["confirmed", "rejected", "cancelled"],
             confirmed: ["cancelled", "completed"],
             rejected: [],
             cancelled: [],
-            completed: []
+            completed: [],
+            expired: []
         };
 
         if (!allowed[booking.status]?.includes(nextStatus)) {
             await connection.rollback();
             return { error: "invalid_transition", currentStatus: booking.status };
+        }
+
+        const [todayRows] = await connection.execute(
+            `SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS today`
+        );
+        const today = todayRows[0]?.today;
+
+        if (
+            ["confirmed", "rejected", "cancelled"].includes(nextStatus) &&
+            booking.status === "pending" &&
+            String(booking.check_in).slice(0, 10) <= String(today)
+        ) {
+            await connection.rollback();
+            return { error: "check_in_started", currentStatus: "expired" };
+        }
+
+        if (
+            nextStatus === "cancelled" &&
+            booking.status === "confirmed" &&
+            String(booking.check_in).slice(0, 10) <= String(today)
+        ) {
+            await connection.rollback();
+            return { error: "check_in_started", currentStatus: "confirmed" };
+        }
+
+        if (nextStatus === "completed") {
+            if (String(booking.check_out).slice(0, 10) >= String(today)) {
+                await connection.rollback();
+                return { error: "stay_not_finished", currentStatus: booking.status };
+            }
+        }
+
+        if (nextStatus === "confirmed") {
+            const [conflicts] = await connection.execute(
+                `
+                SELECT id
+                FROM bookings
+                WHERE property_id = ?
+                  AND id <> ?
+                  AND status = 'confirmed'
+                  AND check_in < ?
+                  AND check_out > ?
+                LIMIT 1
+                FOR UPDATE
+                `,
+                [
+                    booking.property_id,
+                    bookingId,
+                    booking.check_out,
+                    booking.check_in
+                ]
+            );
+
+            if (conflicts.length > 0) {
+                await connection.rollback();
+                return { error: "double_booking", currentStatus: "pending" };
+            }
         }
 
         await connection.execute(
