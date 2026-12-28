@@ -1,11 +1,14 @@
 export function verifyOrigin(req, res, next) {
-    const allowedOrigin =
-        process.env.FRONTEND_URL ||
-        "http://localhost:5173";
-
     const origin = req.get("origin");
+    const allowedOrigins = (
+        process.env.FRONTEND_URL ||
+        "http://localhost:5173"
+    )
+        .split(",")
+        .map(value => value.trim())
+        .filter(Boolean);
 
-    if (!origin || origin !== allowedOrigin) {
+    if (!origin || !allowedOrigins.includes(origin)) {
         return res.status(403).json({
             success: false,
             message: "Request origin not allowed"

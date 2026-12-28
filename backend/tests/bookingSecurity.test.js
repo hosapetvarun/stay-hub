@@ -28,6 +28,35 @@ test("Backend health endpoint works", async () => {
     assert.equal(result.status, "success");
 });
 
+test("Public property listing is accessible without authentication", async () => {
+    const response = await fetch(`${BASE_URL}/api/properties`);
+
+    assert.equal(response.status, 200);
+
+    const result = await response.json();
+    assert.equal(result.success, true);
+    assert.equal(Array.isArray(result.data), true);
+});
+
+test("Public property details are accessible without authentication", async () => {
+    const listing = await fetch(`${BASE_URL}/api/properties`);
+    const result = await listing.json();
+
+    if (!listing.ok || result.data.length === 0) {
+        return;
+    }
+
+    const response = await fetch(
+        `${BASE_URL}/api/properties/${encodeURIComponent(result.data[0].id)}`
+    );
+
+    assert.equal(response.status, 200);
+
+    const detail = await response.json();
+    assert.equal(detail.success, true);
+    assert.equal(Boolean(detail.data), true);
+});
+
 /* ============================================
    TEST 2: AUTHENTICATION REQUIRED
 ============================================ */
