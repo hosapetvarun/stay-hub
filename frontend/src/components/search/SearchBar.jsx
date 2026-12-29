@@ -1,17 +1,9 @@
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 
 import {
-    MapPin,
-    CalendarDays,
-    Users,
-    Search,
-    Minus,
-    Plus,
-    X
-} from "lucide-react";
-
-import {
-    calculateNights
+    calculateNights,
+    getTodayString
 } from "../../utils/bookingUtils";
 
 function SearchBar({ initialValues, onSearch }) {
@@ -28,7 +20,7 @@ function SearchBar({ initialValues, onSearch }) {
     );
 
     const [guests, setGuests] = useState(
-        initialValues.guests || 1
+        initialValues.guests || 2
     );
 
     const [error, setError] = useState("");
@@ -38,7 +30,7 @@ function SearchBar({ initialValues, onSearch }) {
         setDestination(initialValues.destination || "");
         setCheckIn(initialValues.checkIn || "");
         setCheckOut(initialValues.checkOut || "");
-        setGuests(initialValues.guests || 1);
+        setGuests(initialValues.guests || 2);
     }, [
         initialValues.destination,
         initialValues.checkIn,
@@ -46,17 +38,10 @@ function SearchBar({ initialValues, onSearch }) {
         initialValues.guests
     ]);
 
-    const today = new Date();
-
-    const todayString = [
-        today.getFullYear(),
-        String(today.getMonth() + 1).padStart(2, "0"),
-        String(today.getDate()).padStart(2, "0")
-    ].join("-");
+    const todayString = getTodayString();
 
     function handleSubmit(event) {
         event.preventDefault();
-
         setError("");
 
         if ((checkIn && !checkOut) || (!checkIn && checkOut)) {
@@ -74,29 +59,23 @@ function SearchBar({ initialValues, onSearch }) {
             return;
         }
 
-        const guestCount = Number(guests);
-
-        if (
-            !Number.isInteger(guestCount) ||
-            guestCount < 1 ||
-            guestCount > 16
-        ) {
-            setError("Please select between 1 and 16 guests.");
-            return;
-        }
-
+        const parsed = Math.max(
+            1,
+            Math.min(16, Number(guests) || 1)
+        );
+        setGuests(parsed);
         setSearching(true);
 
         onSearch({
             destination: destination.trim(),
             checkIn,
             checkOut,
-            guests: guestCount
+            guests: parsed
         });
 
         window.setTimeout(() => {
             setSearching(false);
-        }, 350);
+        }, 300);
     }
 
     function clearDates() {
@@ -108,18 +87,8 @@ function SearchBar({ initialValues, onSearch }) {
             destination: destination.trim(),
             checkIn: "",
             checkOut: "",
-            guests
+            guests: Math.max(1, Math.min(16, Number(guests) || 1))
         });
-    }
-
-    function changeGuests(direction) {
-        setGuests((current) =>
-            Math.max(
-                1,
-                Math.min(16, current + direction)
-            )
-        );
-        setError("");
     }
 
     const nights =
@@ -129,150 +98,108 @@ function SearchBar({ initialValues, onSearch }) {
 
     return (
         <div className="search-wrapper">
-
             <form
-                className="stay-search-bar"
+                className="search-bar"
                 onSubmit={handleSubmit}
                 noValidate
             >
+                <div className="search-field">
+                    <label htmlFor="search-destination">Where</label>
+                    <input
+                        id="search-destination"
+                        type="text"
+                        placeholder="Search destinations"
+                        value={destination}
+                        onChange={(event) =>
+                            setDestination(event.target.value)
+                        }
+                        maxLength={120}
+                    />
+                </div>
 
-                <div className="search-field destination-field">
+                <div className="search-field">
+                    <label htmlFor="search-checkin">Check in</label>
+                    <input
+                        id="search-checkin"
+                        type="date"
+                        value={checkIn}
+                        min={todayString}
+                        onChange={(event) => {
+                            const next = event.target.value;
+                            setCheckIn(next);
+                            setError("");
 
-                    <MapPin size={21} />
-
-                    <label>
-                        <span>Where</span>
-
-                        <input
-                            type="text"
-                            placeholder="Search destinations"
-                            value={destination}
-                            onChange={(event) =>
-                                setDestination(event.target.value)
+                            if (checkOut && next >= checkOut) {
+                                setCheckOut("");
                             }
-                            maxLength={120}
-                        />
-                    </label>
-
+                        }}
+                    />
                 </div>
 
                 <div className="search-field">
-
-                    <CalendarDays size={20} />
-
-                    <label>
-                        <span>Check-in</span>
-
-                        <input
-                            type="date"
-                            value={checkIn}
-                            min={todayString}
-                            onChange={(event) => {
-                                setCheckIn(event.target.value);
-                                setError("");
-
-                                if (
-                                    checkOut && event.target.value >= checkOut
-                                ) {
-                                    setCheckOut("");
-                                }
-                            }}
-                        />
-                    </label>
-
+                    <label htmlFor="search-checkout">Check out</label>
+                    <input
+                        id="search-checkout"
+                        type="date"
+                        value={checkOut}
+                        min={checkIn || todayString}
+                        onChange={(event) => {
+                            setCheckOut(event.target.value);
+                            setError("");
+                        }}
+                    />
                 </div>
 
                 <div className="search-field">
-
-                    <CalendarDays size={20} />
-
-                    <label>
-                        <span>Check-out</span>
-
-                        <input
-                            type="date"
-                            value={checkOut}
-                            min={checkIn || todayString}
-                            onChange={(event) => {
-                                setCheckOut(event.target.value)
-                            }}
-                        />
-                    </label>
-
-                </div>
-
-                <div className="search-field guest-field">
-
-                    <Users size={20} />
-
-                    <div className="guest-stepper" role="group" aria-label="Guest count">
-                        <span className="guest-stepper-label">Who</span>
-
-                        <div className="guest-stepper-controls">
-                            <button
-                                type="button"
-                                className="guest-stepper-button"
-                                aria-label="Remove one guest"
-                                disabled={guests <= 1}
-                                onClick={() => changeGuests(-1)}
-                            >
-                                <Minus size={15} />
-                            </button>
-
-                            <strong aria-live="polite">
-                                {guests} {guests === 1 ? "guest" : "guests"}
-                            </strong>
-
-                            <button
-                                type="button"
-                                className="guest-stepper-button"
-                                aria-label="Add one guest"
-                                disabled={guests >= 16}
-                                onClick={() => changeGuests(1)}
-                            >
-                                <Plus size={15} />
-                            </button>
-                        </div>
-                    </div>
-
+                    <label htmlFor="search-guests">Guests</label>
+                    <input
+                        id="search-guests"
+                        type="number"
+                        min="1"
+                        max="16"
+                        value={guests}
+                        onChange={(event) => {
+                            setGuests(event.target.value);
+                            setError("");
+                        }}
+                    />
                 </div>
 
                 <button
+                    className="search-button"
                     type="submit"
-                    className="search-submit"
                     disabled={searching}
                 >
-                    <Search size={20} />
-                    <span>{searching ? "Searching" : "Search"}</span>
+                    {searching ? "Searching..." : "Search"}
                 </button>
-
             </form>
 
-            <div className="search-helper-row">
-                {nights > 0 && (
-                    <p className="search-nights" role="status">
-                        {nights} {nights === 1 ? "night" : "nights"} selected
-                    </p>
-                )}
+            {(nights > 0 || checkIn || checkOut) && (
+                <div className="search-helper-row">
+                    {nights > 0 && (
+                        <p className="search-nights" role="status">
+                            {nights} {nights === 1 ? "night" : "nights"} selected
+                        </p>
+                    )}
 
-                {(checkIn || checkOut) && (
-                    <button
-                        type="button"
-                        className="clear-dates-button"
-                        onClick={clearDates}
-                    >
-                        <X size={14} />
-                        Clear dates
-                    </button>
-                )}
-            </div>
+                    {(checkIn || checkOut) && (
+                        <button
+                            type="button"
+                            className="clear-dates-button"
+                            onClick={clearDates}
+                        >
+                            <X size={13} />
+                            Clear dates
+                        </button>
+                    )}
+                </div>
+            )}
 
             {error && (
                 <p className="search-error" role="alert">
                     {error}
                 </p>
             )}
-
         </div>
     );
 }

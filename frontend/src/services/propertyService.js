@@ -1,99 +1,124 @@
 import api from "./api";
 
-const demoTreehouseProperties = [
-    {
-        id: 1001,
-        title: "Treehouse Retreat",
-        description:
-            "A secluded illustrated treehouse escape surrounded by forest canopy and mountain air.",
-        location: "Wayanad",
-        city: "Wayanad",
-        country: "India",
-        category: "Treehouses",
-        property_type: "Treehouse",
-        nightly_price: 7800,
-        max_guests: 4,
-        bedrooms: 2,
-        beds: 2,
-        bathrooms: 1,
-        featured: 0,
-        check_in_time: "14:00:00",
-        check_out_time: "11:00:00",
-        house_rules:
-            "Demonstration listing. Please respect the surrounding forest and local wildlife.",
-        demo: true,
-        images: [
-            {
-                image_url:
-                    "/property-fallbacks/forest-cabin.jpg",
-                is_cover: 1
-            }
-        ],
-        amenities: [
-            { name: "Wi-Fi" },
-            { name: "Forest surroundings" },
-            { name: "Private deck" }
-        ]
-    },
-    {
-        id: 1002,
-        title: "Forest Canopy Hideaway",
-        description:
-            "A peaceful illustrated hideaway high among the trees, with forest views and cosy interiors.",
-        location: "Coorg",
-        city: "Coorg",
-        country: "India",
-        category: "Treehouses",
-        property_type: "Treehouse",
-        nightly_price: 9200,
-        max_guests: 6,
-        bedrooms: 3,
-        beds: 3,
-        bathrooms: 2,
-        featured: 1,
-        check_in_time: "15:00:00",
-        check_out_time: "11:00:00",
-        house_rules:
-            "Demonstration listing. Please keep the natural surroundings clean and undisturbed.",
-        demo: true,
-        images: [
-            {
-                image_url:
-                    "/property-fallbacks/mountain-cabin.jpg",
-                is_cover: 1
-            }
-        ],
-        amenities: [
-            { name: "Wi-Fi" },
-            { name: "Mountain surroundings" },
-            { name: "Private deck" },
-            { name: "Coffee essentials" }
-        ]
-    }
-];
+export function formatPropertyLocation(property) {
+    const rawParts = [
+        property?.location,
+        property?.city,
+        property?.country
+    ]
+        .filter((value) => typeof value === "string" && value.trim())
+        .flatMap((value) => value.split(","))
+        .map((part) => part.trim())
+        .filter(Boolean);
 
-export function normalizeProperty(property) {
-    const coverImage = Array.isArray(property.images)
-        ? property.images.find((image) =>
-            Boolean(image?.is_cover)
-        ) || property.images[0]
-        : null;
+    const country =
+        typeof property?.country === "string"
+            ? property.country.trim()
+            : "";
+
+    const seen = new Set();
+    const unique = [];
+
+    for (const part of rawParts) {
+        const key = part.toLowerCase();
+        if (seen.has(key)) {
+            continue;
+        }
+        seen.add(key);
+
+        if (country && key === country.toLowerCase()) {
+            unique.push(country);
+        } else {
+            unique.push(part);
+        }
+    }
+
+    return unique.join(", ");
+}
+
+const PROPERTY_TYPE_LABELS = {
+    apartment: "Apartment",
+    apartments: "Apartment",
+    villa: "Villa",
+    villas: "Villa",
+    cottage: "Cottage",
+    cottages: "Cottage",
+    cabin: "Cabin",
+    cabins: "Cabin",
+    resort: "Resort",
+    resorts: "Resort",
+    homestay: "Homestay",
+    homestays: "Homestay",
+    treehouse: "Treehouse",
+    treehouses: "Treehouse",
+    house: "House",
+    houses: "House"
+};
+
+export function formatPropertyType(value) {
+    if (typeof value !== "string") {
+        return "";
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) {
+        return "";
+    }
+
+    const mapped = PROPERTY_TYPE_LABELS[trimmed.toLowerCase()];
+    if (mapped) {
+        return mapped;
+    }
+
+    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+export function normalizeProperty(property, usedCoverUrls = null) {
+    const images = Array.isArray(property.images)
+        ? property.images
+            .map((image) =>
+                typeof image?.image_url === "string"
+                    ? { ...image, image_url: image.image_url.trim() }
+                    : null
+            )
+            .filter((image) => Boolean(image?.image_url))
+        : [];
+
+    const primaryImage =
+        images.find((image) => Boolean(image?.is_cover)) ||
+        images[0] ||
+        null;
+
+    let selectedImage = primaryImage;
+    if (
+        usedCoverUrls &&
+        primaryImage &&
+        usedCoverUrls.has(primaryImage.image_url)
+    ) {
+        const alternate = images.find(
+            (image) => !usedCoverUrls.has(image.image_url)
+        );
+        if (alternate) {
+            selectedImage = alternate;
+        }
+    }
+
+    if (usedCoverUrls && selectedImage?.image_url) {
+        usedCoverUrls.add(selectedImage.image_url);
+    }
 
     return {
         ...property,
 
-        location: `${property.location}, ${property.city}, ${property.country}`,
+        location: formatPropertyLocation(property),
 
-        type: property.property_type,
+        type: formatPropertyType(property.property_type),
 
         price: Number(property.nightly_price),
 
         guests: Number(property.max_guests),
 
-        image:
-            typeof coverImage?.image_url === "string"
-                ? coverImage.image_url.trim()
-                : "",
+        image: selectedImage?.image_url || "",
 
         featured: Boolean(property.featured),
 
@@ -119,23 +144,16 @@ export async function fetchProperties() {
         throw new Error("Invalid property API response");
     }
 
-    return [
-        ...response.data.data.map(normalizeProperty),
-        ...demoTreehouseProperties.map(normalizeProperty)
-    ];
+    const usedCoverUrls = new Set();
+    return response.data.data.map((property) =>
+        normalizeProperty(property, usedCoverUrls)
+    );
 }
 
 export async function fetchPropertyById(id) {
-    const demoProperty = demoTreehouseProperties.find(
-        (property) =>
-            String(property.id) === String(id)
+    const response = await api.get(
+        `/properties/${encodeURIComponent(id)}`
     );
-
-    if (demoProperty) {
-        return normalizeProperty(demoProperty);
-    }
-
-    const response = await api.get(`/properties/${id}`);
 
     if (
         response.data?.success !== true ||

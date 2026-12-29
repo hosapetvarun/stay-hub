@@ -7,6 +7,7 @@ import { fetchProperties } from "../services/propertyService";
 import { getWishlistIds } from "../utils/wishlist";
 import { useAuth } from "../context/AuthContext";
 import { fetchServerWishlist } from "../services/wishlistService";
+import "../styles/properties.css";
 import "../styles/pages.css";
 
 function WishlistPage() {

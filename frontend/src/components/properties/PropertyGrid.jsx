@@ -1,48 +1,35 @@
-import { SearchX } from "lucide-react";
-
 import PropertyCard from "./PropertyCard";
 
 function PropertyGrid({
     properties,
-    onClearFilters
+    onClearFilters,
+    onToast
 }) {
     if (properties.length === 0) {
         return (
-            <div className="empty-properties">
-
-                <SearchX size={45} strokeWidth={1.5} />
-
-                <h3>
-                    No stays found
-                </h3>
-
-                <p>
-                    We couldn't find any demonstration listings
-                    matching your selected filters.
-                </p>
-
+            <div className="empty-state">
+                <h3>No stays found</h3>
+                <p>Try another destination or category.</p>
                 <button
                     type="button"
-                    className="primary-button"
+                    className="view-button"
                     onClick={onClearFilters}
                 >
                     Clear filters
                 </button>
-
             </div>
         );
     }
 
     return (
         <div className="property-grid">
-
             {properties.map((property) => (
                 <PropertyCard
                     key={property.id}
                     property={property}
+                    onToast={onToast}
                 />
             ))}
-
         </div>
     );
 }

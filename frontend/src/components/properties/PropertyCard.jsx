@@ -1,18 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router";
-
-import {
-    Heart,
-    Star,
-    MapPin,
-    Users,
-    ArrowUpRight
-} from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
 
 import {
     getPropertyImageUrl,
     handlePropertyImageError
 } from "../../utils/propertyImages";
+import { formatPropertyLocation } from "../../services/propertyService";
 import {
     isWishlisted,
     toggleWishlist
@@ -32,180 +25,150 @@ const formatPrice = (price) => {
     }).format(price);
 };
 
-function PropertyCard({ property }) {
+function PropertyCard({ property, onToast }) {
     const location = useLocation();
+    const navigate = useNavigate();
     const { isAuthenticated } = useAuth();
-    const [wishlisted, setWishlisted] =
-        useState(isWishlisted(property.id));
+    const [wishlisted, setWishlisted] = useState(
+        isWishlisted(property.id)
+    );
 
     useEffect(() => {
         const syncWishlist = () =>
             setWishlisted(isWishlisted(property.id));
 
-        window.addEventListener(
-            "stay-hub:wishlist",
-            syncWishlist
-        );
-
+        window.addEventListener("stay-hub:wishlist", syncWishlist);
         return () =>
-            window.removeEventListener(
-                "stay-hub:wishlist",
-                syncWishlist
-            );
+            window.removeEventListener("stay-hub:wishlist", syncWishlist);
     }, [property.id]);
 
-    const detailsUrl =
-        `/properties/${property.id}${location.search}`;
+    function handleOpenProperty() {
+        navigate(`/properties/${property.id}${location.search}`, {
+            state: {
+                backgroundLocation: location,
+                property
+            }
+        });
+    }
+
+    async function handleToggleFavorite(event) {
+        event.stopPropagation();
+
+        const nextSaved = !wishlisted;
+
+        if (isAuthenticated) {
+            try {
+                const ids = wishlisted
+                    ? await removeServerWishlistProperty(property.id)
+                    : await saveServerWishlistProperty(property.id);
+                setWishlistIds(ids);
+                onToast?.(
+                    nextSaved
+                        ? "Added to saved stays"
+                        : "Removed from saved stays"
+                );
+            } catch (error) {
+                console.warn("Wishlist update failed:", error);
+                onToast?.("Unable to update saved stays");
+            }
+        } else {
+            toggleWishlist(property.id);
+            onToast?.(
+                nextSaved
+                    ? "Added to saved stays"
+                    : "Removed from saved stays"
+            );
+        }
+    }
+
+    const displayLocation =
+        property.location || formatPropertyLocation(property);
+    const bedrooms = Number(property.bedrooms) || 0;
+    const guests = Number(property.guests) || 0;
+    const stayLabel = property.type || "Entire place";
 
     return (
         <article className="property-card">
-
-            <div className="property-image-container">
-
-                <Link
-                    to={detailsUrl}
-                    className="property-image-link"
-                    aria-label={`View details for ${property.title}`}
-                >
-                    <img
-                        src={getPropertyImageUrl(property)}
-                        alt={`Illustrative accommodation view for ${property.title}`}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        onError={(event) => {
-                            handlePropertyImageError(event, property);
-                        }}
-                        onLoad={(event) => {
-                            event.currentTarget.classList.add("loaded");
-                        }}
-                    />
-                </Link>
+            <div
+                className="property-image"
+                role="button"
+                tabIndex={0}
+                aria-label={`View ${property.title}`}
+                onClick={handleOpenProperty}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        handleOpenProperty();
+                    }
+                }}
+            >
+                <img
+                    src={getPropertyImageUrl(property)}
+                    alt={property.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(event) => {
+                        handlePropertyImageError(event, property);
+                    }}
+                />
 
                 {property.featured && (
                     <span className="property-badge">
-                        {property.demo
-                            ? "Demonstration treehouse"
-                            : "Guest favourite · Demo"}
+                        Guest favorite
                     </span>
                 )}
 
                 <button
                     type="button"
-                    className="property-wishlist"
+                    className={`favorite-button ${wishlisted ? "saved" : ""}`}
                     aria-label={
                         wishlisted
-                            ? `Remove ${property.title} from wishlist`
-                            : `Add ${property.title} to wishlist`
+                            ? `Remove ${property.title} from favorites`
+                            : `Add ${property.title} to favorites`
                     }
                     aria-pressed={wishlisted}
-                    title={
-                        wishlisted
-                            ? "Remove from wishlist"
-                            : "Add to wishlist"
-                    }
-                    onClick={async () => {
-                        if (isAuthenticated) {
-                            try {
-                                const ids = wishlisted
-                                    ? await removeServerWishlistProperty(
-                                        property.id
-                                    )
-                                    : await saveServerWishlistProperty(
-                                        property.id
-                                    );
-                                setWishlistIds(ids);
-                            } catch (error) {
-                                console.warn(
-                                    "Wishlist update failed:",
-                                    error
-                                );
-                            }
-                        } else {
-                            toggleWishlist(property.id);
-                        }
-                    }}
+                    title={wishlisted ? "Remove from saved" : "Save stay"}
+                    onClick={handleToggleFavorite}
                 >
-                    <Heart
-                        size={21}
-                        fill={wishlisted ? "currentColor" : "none"}
-                    />
+                    {wishlisted ? "♥" : "♡"}
                 </button>
-
             </div>
 
-            <div className="property-information">
-
-                <div className="property-top-row">
-
-                    <span className="property-location">
-                        <MapPin size={14} />
-                        {property.location}
-                    </span>
+            <div className="property-info">
+                <div className="property-heading">
+                    <h3>{property.title}</h3>
 
                     {property.rating != null && (
-                        <span className="property-rating">
-                            <Star
-                                size={15}
-                                fill="currentColor"
-                            />
-                            {Number(property.rating).toFixed(2)}
-                        </span>
+                        <div className="rating">
+                            <span>★</span> {Number(property.rating).toFixed(2)}
+                        </div>
                     )}
-
                 </div>
 
-                <Link
-                    to={detailsUrl}
-                    className="property-title-link"
-                >
-                    <h3>
-                        {property.title}
-                    </h3>
-                </Link>
-
-                <p className="property-description">
-                    {property.description}
+                <p className="location-text">
+                    {displayLocation}
                 </p>
 
-                <div className="property-meta">
-
-                    <span>
-                        <Users size={15} />
-                        {property.guests} guests
-                    </span>
-
-                    <span>
-                        {property.bedrooms} bedrooms
-                    </span>
-
+                <div className="property-details">
+                    {guests} {guests === 1 ? "guest" : "guests"} · {bedrooms}{" "}
+                    {bedrooms === 1 ? "bedroom" : "bedrooms"} · {stayLabel}
                 </div>
 
-                <div className="property-card-footer">
-
-                    <div className="property-price">
-
-                        <strong>
-                            {formatPrice(property.price)}
-                        </strong>
-
-                        <span>
-                            / night
-                        </span>
-
+                <div className="property-bottom">
+                    <div className="price">
+                        {formatPrice(property.price)}{" "}
+                        <small>/ night</small>
                     </div>
 
-                    <Link
-                        to={detailsUrl}
-                        className="property-open"
-                        aria-label={`View ${property.title}`}
+                    <button
+                        type="button"
+                        className="view-button"
+                        onClick={handleOpenProperty}
                     >
-                        <ArrowUpRight size={19} />
-                    </Link>
-
+                        View stay →
+                    </button>
                 </div>
-
             </div>
-
         </article>
     );
 }

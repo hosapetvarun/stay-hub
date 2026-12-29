@@ -1,135 +1,58 @@
 import {
-    Waves,
-    Trees,
-    Mountain,
-    Eye,
-    Leaf,
-    Gem,
+    Sparkles,
+    Tent,
+    Umbrella,
+    Home,
     Building2,
-    House,
+    Mountain,
+    Trees,
+    Gem,
+    Eye,
     TreePine,
-    Sailboat,
-    LayoutGrid,
-    ChevronLeft,
-    ChevronRight
+    Waves,
+    Heart
 } from "lucide-react";
 
-import { useRef } from "react";
-
 const categories = [
-    {
-        name: "All stays",
-        icon: LayoutGrid
-    },
-    {
-        name: "Beachfront",
-        icon: Waves
-    },
-    {
-        name: "Cabins",
-        icon: Trees
-    },
-    {
-        name: "Mountains",
-        icon: Mountain
-    },
-    {
-        name: "Amazing views",
-        icon: Eye
-    },
-    {
-        name: "Countryside",
-        icon: Leaf
-    },
-    {
-        name: "Luxury",
-        icon: Gem
-    },
-    {
-        name: "Apartments",
-        icon: Building2
-    },
-    {
-        name: "Villas",
-        icon: House
-    },
-    {
-        name: "Treehouses",
-        icon: TreePine
-    },
-    {
-        name: "Lakefront",
-        icon: Sailboat
-    }
+    { name: "All stays", icon: Sparkles },
+    { name: "Cabins", icon: Tent },
+    { name: "Beachfront", icon: Umbrella },
+    { name: "Villas", icon: Home },
+    { name: "Apartments", icon: Building2 },
+    { name: "Mountains", icon: Mountain },
+    { name: "Countryside", icon: Trees },
+    { name: "Luxury", icon: Gem },
+    { name: "Amazing views", icon: Eye },
+    { name: "Treehouses", icon: TreePine },
+    { name: "Lakefront", icon: Waves },
+    { name: "Saved", icon: Heart }
 ];
 
-function CategoryBar({
-    selectedCategory,
-    onCategoryChange
-}) {
-    const scrollRef = useRef(null);
-
-    function scrollCategories(direction) {
-        scrollRef.current?.scrollBy({
-            left: direction * 300,
-            behavior: "smooth"
-        });
-    }
-
+function CategoryBar({ selectedCategory, onCategoryChange }) {
     return (
-        <div className="categories-wrapper">
+        <div
+            className="categories"
+            id="categories"
+            role="group"
+            aria-label="Property categories"
+        >
+            {categories.map((category) => {
+                const Icon = category.icon;
+                const active = selectedCategory === category.name;
 
-            <button
-                type="button"
-                className="category-arrow"
-                aria-label="Scroll categories left"
-                onClick={() => scrollCategories(-1)}
-            >
-                <ChevronLeft size={19} />
-            </button>
-
-            <div
-                ref={scrollRef}
-                className="categories-scroll"
-                aria-label="Property categories"
-            >
-                {categories.map((category) => {
-                    const Icon = category.icon;
-
-                    const active =
-                        selectedCategory === category.name;
-
-                    return (
-                        <button
-                            type="button"
-                            key={category.name}
-                            className={`category-item ${active ? "selected" : ""
-                                }`}
-                            aria-pressed={active}
-                            onClick={() =>
-                                onCategoryChange(category.name)
-                            }
-                        >
-                            <Icon size={24} strokeWidth={1.6} />
-
-                            <span>
-                                {category.name}
-                            </span>
-
-                        </button>
-                    );
-                })}
-            </div>
-
-            <button
-                type="button"
-                className="category-arrow"
-                aria-label="Scroll categories right"
-                onClick={() => scrollCategories(1)}
-            >
-                <ChevronRight size={19} />
-            </button>
-
+                return (
+                    <button
+                        type="button"
+                        key={category.name}
+                        className={`category ${active ? "active" : ""}`}
+                        aria-pressed={active}
+                        onClick={() => onCategoryChange(category.name)}
+                    >
+                        <Icon size={16} strokeWidth={2} aria-hidden="true" />
+                        {category.name}
+                    </button>
+                );
+            })}
         </div>
     );
 }

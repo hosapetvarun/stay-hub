@@ -1,5 +1,4 @@
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
 import {
     Link,
     NavLink,
@@ -24,7 +23,6 @@ import { useAuth } from "../../context/AuthContext";
 
 function Navbar() {
     const [menuOpen, setMenuOpen] = useState(false);
-
     const navigate = useNavigate();
 
     const {
@@ -37,26 +35,43 @@ function Navbar() {
         setMenuOpen(false);
     }
 
-    function handleLogout() {
-        logout();
-        closeMenu();
-        navigate("/", { replace: true });
+    async function handleLogout() {
+        try {
+            await logout();
+        } finally {
+            closeMenu();
+            navigate("/", { replace: true });
+        }
     }
+
+    useEffect(() => {
+        if (!menuOpen) {
+            return;
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === "Escape") {
+                closeMenu();
+            }
+        }
+
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [menuOpen]);
 
     return (
         <header className="site-header">
             <div className="nav-container">
-
                 {/* Brand */}
                 <Link
                     to="/"
                     className="brand"
                     onClick={closeMenu}
-                    aria-label="STAY HUB home"
+                    aria-label="Stayhub home"
                 >
                     <img
                         src="/branding/stayhub-logo.png"
-                        alt="STAY HUB"
+                        alt="Stayhub"
                         className="official-brand-image"
                         width="1460"
                         height="365"
@@ -71,28 +86,36 @@ function Navbar() {
                     <NavLink
                         to="/"
                         end
-                        className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+                        className={({ isActive }) =>
+                            `nav-item ${isActive ? "active" : ""}`
+                        }
                     >
                         Stays
                     </NavLink>
 
                     <NavLink
                         to="/experiences"
-                        className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+                        className={({ isActive }) =>
+                            `nav-item ${isActive ? "active" : ""}`
+                        }
                     >
                         Experiences
                     </NavLink>
 
                     <NavLink
                         to="/wishlist"
-                        className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+                        className={({ isActive }) =>
+                            `nav-item ${isActive ? "active" : ""}`
+                        }
                     >
                         Wishlist
                     </NavLink>
 
                     <NavLink
                         to="/host"
-                        className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+                        className={({ isActive }) =>
+                            `nav-item ${isActive ? "active" : ""}`
+                        }
                     >
                         Host
                     </NavLink>
@@ -100,14 +123,13 @@ function Navbar() {
 
                 {/* Desktop Actions */}
                 <div className="nav-actions">
-
                     <Link
                         to="/my-bookings"
                         className="icon-button"
                         aria-label="My bookings"
                         title="My bookings"
                     >
-                        <CalendarDays size={18} />
+                        <CalendarDays size={18} strokeWidth={1.9} />
                     </Link>
 
                     <Link
@@ -116,7 +138,7 @@ function Navbar() {
                         aria-label="Messages"
                         title="Messages"
                     >
-                        <MessageCircle size={18} />
+                        <MessageCircle size={18} strokeWidth={1.9} />
                     </Link>
 
                     <Link
@@ -125,7 +147,7 @@ function Navbar() {
                         aria-label="Notifications"
                         title="Notifications"
                     >
-                        <Bell size={18} />
+                        <Bell size={18} strokeWidth={1.9} />
                     </Link>
 
                     {isAuthenticated ? (
@@ -134,7 +156,7 @@ function Navbar() {
                                 to="/account"
                                 className="login-button"
                             >
-                                <UserRound size={17} />
+                                <UserRound size={16} />
                                 {user?.full_name?.split(" ")[0] || "Account"}
                             </Link>
 
@@ -172,11 +194,10 @@ function Navbar() {
                     aria-label={menuOpen ? "Close navigation" : "Open navigation"}
                     aria-expanded={menuOpen}
                     aria-controls="mobile-navigation"
-                    onClick={() => setMenuOpen(!menuOpen)}
+                    onClick={() => setMenuOpen((open) => !open)}
                 >
-                    {menuOpen ? <X size={25} /> : <Menu size={25} />}
+                    {menuOpen ? <X size={24} /> : <Menu size={24} />}
                 </button>
-
             </div>
 
             {/* Mobile Navigation */}
@@ -186,37 +207,28 @@ function Navbar() {
                 aria-label="Mobile navigation"
                 hidden={!menuOpen}
             >
-
                 <Link to="/" onClick={closeMenu}>
                     <House size={19} /> Stays
                 </Link>
 
-                <Link
-                    to="/experiences"
-                    onClick={closeMenu}
-                >
+                <Link to="/experiences" onClick={closeMenu}>
                     <Globe2 size={19} /> Experiences
                 </Link>
 
-                <Link
-                    to="/wishlist"
-                    onClick={closeMenu}
-                >
+                <Link to="/wishlist" onClick={closeMenu}>
                     <Heart size={19} /> Wishlist
                 </Link>
 
-                <Link
-                    to="/host"
-                    onClick={closeMenu}
-                >
+                <Link to="/host" onClick={closeMenu}>
                     <ArrowUpRight size={19} /> Become a host
                 </Link>
 
-                <Link
-                    to="/host/dashboard"
-                    onClick={closeMenu}
-                >
+                <Link to="/host/dashboard" onClick={closeMenu}>
                     <House size={19} /> Host dashboard
+                </Link>
+
+                <Link to="/my-bookings" onClick={closeMenu}>
+                    <CalendarDays size={19} /> My bookings
                 </Link>
 
                 <Link to="/messages" onClick={closeMenu}>
@@ -231,18 +243,8 @@ function Navbar() {
 
                 {isAuthenticated ? (
                     <>
-                        <Link
-                            to="/account"
-                            onClick={closeMenu}
-                        >
+                        <Link to="/account" onClick={closeMenu}>
                             <UserRound size={19} /> My Account
-                        </Link>
-
-                        <Link
-                            to="/my-bookings"
-                            onClick={closeMenu}
-                        >
-                            <CalendarDays size={19} /> My Bookings
                         </Link>
 
                         <button
@@ -255,10 +257,7 @@ function Navbar() {
                     </>
                 ) : (
                     <>
-                        <Link
-                            to="/login"
-                            onClick={closeMenu}
-                        >
+                        <Link to="/login" onClick={closeMenu}>
                             <UserRound size={19} /> Log in
                         </Link>
 
